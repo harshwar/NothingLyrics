@@ -112,6 +112,7 @@ internal object ColourEngineController {
             val resolvedKey = resolvedBitmap?.mediaArtworkRefreshKey() ?: artworkKey
             lastBitmap = resolvedBitmap
             lastArtworkKey = resolvedKey
+            com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updateArtwork(resolvedBitmap)
             val duration = ColourEnginePreferences.getTransitionDurationMs(context)
             val theme = withContext(Dispatchers.Default) {
                 AlbumColourEngine.computeTheme(resolvedBitmap, config)

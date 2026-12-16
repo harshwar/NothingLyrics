@@ -126,6 +126,22 @@ open class FloatingLyricsService : Service() {
             renderer.refresh(preserveTextAnimation = false)
         }
     }
+    private val offsetPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        syncHandler.post {
+            if (!currentMedia.isEmpty) {
+                val offsetMs = com.andsi.airlyrics.settings.store.LyricsOffsetStore.getOffsetMs(
+                    this,
+                    SongIdentity(
+                    title = currentMedia.title,
+                    artist = currentMedia.artist,
+                    album = currentMedia.album,
+                    durationMs = currentMedia.durationMs
+            )
+                )
+                applyLyricsOffset(offsetMs)
+            }
+        }
+    }
     internal val syncHandler = Handler(Looper.getMainLooper())
     internal val lyricsLookupRunner: LyricsLookupRunner by lazy(LazyThreadSafetyMode.NONE) {
         createLyricsLookupRunner()
@@ -154,7 +170,7 @@ open class FloatingLyricsService : Service() {
                     if (cancellationToken.isCancellationRequested ||
                         (activeLyricsLookupRequestKey?.value != cancellationToken.requestKey)
                     ) return@post
-                    renderer.show { getString(R.string.ui_searching_online_again) + "\n" + media.displayText }
+                    showTrackLoadingCard(media)
                 }
             },
         )
@@ -299,6 +315,8 @@ open class FloatingLyricsService : Service() {
             .registerOnSharedPreferenceChangeListener(overlayLayoutPrefsListener)
         getSharedPreferences("romanization_settings", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(romanizationPrefsListener)
+        getSharedPreferences("lyrics_offset_store", Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(offsetPrefsListener)
         application?.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
         if (Build.VERSION.SDK_INT >= 31) {
             val audioManager = getSystemService(AudioManager::class.java)
@@ -383,6 +401,10 @@ open class FloatingLyricsService : Service() {
         runCatching {
             getSharedPreferences("romanization_settings", Context.MODE_PRIVATE)
                 .unregisterOnSharedPreferenceChangeListener(romanizationPrefsListener)
+        }
+        runCatching {
+            getSharedPreferences("lyrics_offset_store", Context.MODE_PRIVATE)
+                .unregisterOnSharedPreferenceChangeListener(offsetPrefsListener)
         }
         manualSearchObservation?.close()
         manualSearchObservation = null

@@ -228,6 +228,12 @@ internal fun FloatingLyricsService.syncSelectedMediaSource() {
 
 private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMediaInfo) {
     val (bitmap, uri) = readMediaArtwork(media.sourcePackage)
+    com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updateTrack(
+        title = media.title,
+        artist = media.artist,
+        albumArt = bitmap,
+        song = media.toSongIdentity()
+    )
     val trackKey = "${media.sourcePackage}\u0000${media.title}\u0000${media.artist}"
     ColourEngineController.onMediaUpdated(
         context = this,

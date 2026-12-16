@@ -113,7 +113,7 @@ internal class FloatingLyricsRenderer(
     private var interludes: List<LyricsInterlude> = emptyList()
     private var displayedInterlude: LyricsInterlude? = null
     private var lyricsOffsetMs: Long = 0L
-    private var currentMessage: (() -> String)? = null
+    private var currentMessage: (() -> CharSequence)? = null
     private var lastRenderedText: String? = null
 
     private object RecolorableLyrics : NoCopySpan
@@ -184,7 +184,9 @@ internal class FloatingLyricsRenderer(
 
     fun show(text: String) = show { text }
 
-    fun show(text: () -> String) {
+    fun show(text: () -> String) = showStyled(text)
+
+    fun showStyled(text: () -> CharSequence) {
         setLyricsAccess(null)
         clearTimeline()
         currentMessage = text
@@ -512,7 +514,7 @@ internal class FloatingLyricsRenderer(
         }
 
         return if (currentPlainLines.isNotEmpty()) renderPlainTextAtIndex(0)
-        else currentMessage?.invoke().orEmpty()
+        else currentMessage?.invoke() ?: ""
     }
 
     private fun romanizedPlainLines(): List<LrcLine> {

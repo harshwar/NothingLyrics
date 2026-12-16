@@ -1,5 +1,7 @@
 package com.andsi.airlyrics.ui.blackscreen
 
+import android.graphics.Bitmap
+import com.andsi.airlyrics.core.model.SongIdentity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -7,7 +9,12 @@ import kotlinx.coroutines.flow.asStateFlow
 data class BlackScreenLyricsState(
     val currentLine: String = "",
     val nextLine: String = "",
-    val meta: String = ""
+    val meta: String = "",
+    val title: String = "",
+    val artist: String = "",
+    val albumArt: Bitmap? = null,
+    val isLoadingLyrics: Boolean = false,
+    val song: SongIdentity? = null
 )
 
 object BlackScreenLyricsBus {
@@ -15,9 +22,47 @@ object BlackScreenLyricsBus {
     val state: StateFlow<BlackScreenLyricsState> = _state.asStateFlow()
 
     fun update(currentLine: String, nextLine: String = "", meta: String = "") {
-        val next = BlackScreenLyricsState(currentLine, nextLine, meta)
-        if (_state.value != next) {
+        val prev = _state.value
+        val next = prev.copy(
+            currentLine = currentLine,
+            nextLine = nextLine,
+            meta = meta,
+            isLoadingLyrics = false
+        )
+        if (prev != next) {
             _state.value = next
         }
+    }
+
+    fun updateTrack(
+        title: String,
+        artist: String,
+        albumArt: Bitmap?,
+        song: SongIdentity?
+    ) {
+        val prev = _state.value
+        _state.value = prev.copy(
+            title = title,
+            artist = artist,
+            albumArt = albumArt ?: if (song != null && prev.song?.matchesTitleAndArtist(song) == true) prev.albumArt else null,
+            song = song
+        )
+    }
+
+    fun updateArtwork(albumArt: Bitmap?) {
+        val prev = _state.value
+        if (prev.albumArt !== albumArt) {
+            _state.value = prev.copy(albumArt = albumArt)
+        }
+    }
+
+    fun setLoading(loading: Boolean, title: String? = null, artist: String? = null, song: SongIdentity? = null) {
+        val prev = _state.value
+        _state.value = prev.copy(
+            isLoadingLyrics = loading,
+            title = title ?: prev.title,
+            artist = artist ?: prev.artist,
+            song = song ?: prev.song
+        )
     }
 }

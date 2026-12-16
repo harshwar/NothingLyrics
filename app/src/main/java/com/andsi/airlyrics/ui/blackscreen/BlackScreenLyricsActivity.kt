@@ -2,16 +2,21 @@ package com.andsi.airlyrics.ui.blackscreen
 
 import android.animation.ValueAnimator
 import android.app.Activity
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,10 +25,12 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -37,6 +44,9 @@ import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
 import com.andsi.airlyrics.lyrics.romanization.RomanizationScript
+import com.andsi.airlyrics.media.MediaNotificationListenerService
+import com.andsi.airlyrics.media.MediaSourceStore
+import com.andsi.airlyrics.settings.store.LyricsOffsetStore
 import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
 import com.andsi.airlyrics.ui.theme.NothingTypography
 import kotlinx.coroutines.CoroutineScope
@@ -57,10 +67,15 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private lateinit var currentLineView: TextView
     private lateinit var nextLineView: TextView
     private lateinit var metaView: TextView
+    private lateinit var trackCardView: LinearLayout
+    private lateinit var trackArtView: ImageView
+    private lateinit var trackTitleView: TextView
+    private lateinit var trackArtistView: TextView
     private lateinit var controlsBar: LinearLayout
     private lateinit var brightnessSeekBar: SeekBar
     private lateinit var brightnessLabel: TextView
     private lateinit var tintToggleChip: TextView
+    private lateinit var hudFeedbackPill: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var sensorManager: SensorManager? = null
     private var proximitySensor: Sensor? = null
@@ -73,6 +88,13 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private var baseTextColor = 0xFFE8E8E8.toInt()
     private var gapPulseAnimator: ValueAnimator? = null
     private var lastDisplayedLyric: String = ""
+    private val hideFeedbackRunnable = Runnable {
+        if (::hudFeedbackPill.isInitialized) {
+            hudFeedbackPill.animate().alpha(0f).setDuration(200L).withEndAction {
+                hudFeedbackPill.visibility = View.GONE
+            }.start()
+        }
+    }
     private val hideControlsRunnable = Runnable {
         if (::controlsBar.isInitialized) {
             controlsBar.animate().alpha(0f).setDuration(220L).withEndAction {
@@ -151,6 +173,50 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         }
 
         contentGroup.addView(metaView)
+        val artSizePx = (96 * density).toInt()
+        trackArtView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = LinearLayout.LayoutParams(artSizePx, artSizePx).apply {
+                marginEnd = (20 * density).toInt()
+            }
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, 16f * density)
+                }
+            }
+        }
+        trackTitleView = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 28f
+            typeface = Typeface.create(NothingTypography.geistSans(this@BlackScreenLyricsActivity), 900, false)
+            maxLines = 2
+        }
+        trackArtistView = TextView(this).apply {
+            setTextColor(0xFF999999.toInt())
+            textSize = 18f
+            typeface = NothingTypography.geistSans(this@BlackScreenLyricsActivity)
+            maxLines = 1
+        }
+        val trackTextCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            addView(trackTitleView)
+            addView(trackArtistView)
+        }
+        trackCardView = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+            addView(trackArtView)
+            addView(trackTextCol)
+        }
+        contentGroup.addView(trackCardView)
         contentGroup.addView(currentLineView)
         contentGroup.addView(nextLineView)
 
@@ -197,6 +263,33 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         }
         refreshTintChip()
 
+        val exitChip = TextView(this).apply {
+            text = "EXIT"
+            textSize = 11f
+            typeface = NothingTypography.spaceMono(this@BlackScreenLyricsActivity)
+            setTextColor(0xFFE0E0E0.toInt())
+            setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 14f * density
+                setColor(0x26FFFFFF)
+            }
+            setOnClickListener { finish() }
+        }
+
+        hudFeedbackPill = TextView(this).apply {
+            textSize = 12f
+            typeface = NothingTypography.spaceMono(this@BlackScreenLyricsActivity)
+            setTextColor(Color.WHITE)
+            visibility = View.GONE
+            alpha = 0f
+            setPadding((14 * density).toInt(), (7 * density).toInt(), (14 * density).toInt(), (7 * density).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 18f * density
+                setColor(0xCC181818.toInt())
+                setStroke((1f * density).toInt().coerceAtLeast(1), 0x33FFFFFF)
+            }
+        }
+
         controlsBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -218,11 +311,19 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             ).apply {
                 marginStart = (10 * density).toInt()
             })
+            addView(exitChip, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (8 * density).toInt()
+            })
         }
 
         var swipeStartY = 0f
+        var swipeStartX = 0f
         var swipeStartBrightness = currentBrightness
-        var swipingBrightness = false
+        var swipeStartOffsetMs = 0L
+        var swipeMode = 0 // 0=none, 1=brightness (left), 2=offset (right)
         val touchSlopPx = (16 * density)
 
         val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
@@ -231,7 +332,12 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 return true
             }
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                finish()
+                val width = rootView.width.coerceAtLeast(1).toFloat()
+                when {
+                    e.x < width * 0.33f -> handleMediaAction(MediaAction.PREVIOUS)
+                    e.x > width * 0.67f -> handleMediaAction(MediaAction.NEXT)
+                    else -> handleMediaAction(MediaAction.PLAY_PAUSE)
+                }
                 return true
             }
         })
@@ -243,6 +349,13 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 Gravity.START or Gravity.CENTER_VERTICAL
             ))
+            addView(hudFeedbackPill, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                topMargin = (20 * density).toInt()
+            })
             addView(controlsBar, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -255,28 +368,45 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         swipeStartY = event.y
+                        swipeStartX = event.x
                         swipeStartBrightness = currentBrightness
-                        swipingBrightness = false
+                        val song = BlackScreenLyricsBus.state.value.song
+                        swipeStartOffsetMs = if (song != null) LyricsOffsetStore.getOffsetMs(this@BlackScreenLyricsActivity, song) else 0L
+                        swipeMode = 0
                     }
                     MotionEvent.ACTION_MOVE -> {
                         val dy = swipeStartY - event.y
-                        if (!swipingBrightness && kotlin.math.abs(dy) > touchSlopPx) {
-                            swipingBrightness = true
-                            showControls()
+                        if (swipeMode == 0 && kotlin.math.abs(dy) > touchSlopPx) {
+                            swipeMode = if (swipeStartX < (view.width / 2f)) 1 else 2
                         }
-                        if (swipingBrightness) {
-                            val heightSpan = (view.height.coerceAtLeast(300) * 0.65f)
-                            val next = (swipeStartBrightness + (dy / heightSpan)).coerceIn(0.02f, 1.0f)
-                            updateBrightness(next, save = false)
-                            scheduleControlsAutoHide()
+                        when (swipeMode) {
+                            1 -> {
+                                val heightSpan = (view.height.coerceAtLeast(300) * 0.65f)
+                                val next = (swipeStartBrightness + (dy / heightSpan)).coerceIn(0.02f, 1.0f)
+                                updateBrightness(next, save = false)
+                                showHudFeedback("BRIGHTNESS ${(next * 100).toInt()}%")
+                            }
+                            2 -> {
+                                val song = BlackScreenLyricsBus.state.value.song
+                                if (song != null) {
+                                    val heightSpan = (view.height.coerceAtLeast(300) * 0.65f)
+                                    val deltaMs = ((dy / heightSpan) * 5000f).toLong()
+                                    val snappedMs = (((swipeStartOffsetMs + deltaMs) / 100L) * 100L).coerceIn(-15_000L, 15_000L)
+                                    LyricsOffsetStore.setOffsetMs(this@BlackScreenLyricsActivity, song, snappedMs)
+                                    val sign = if (snappedMs > 0) "+" else ""
+                                    val sec = snappedMs / 1000.0
+                                    showHudFeedback(String.format("OFFSET %s%.1fs", sign, sec))
+                                } else {
+                                    showHudFeedback("NO ACTIVE SONG")
+                                }
+                            }
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (swipingBrightness) {
+                        if (swipeMode == 1) {
                             saveBrightness(currentBrightness)
-                            swipingBrightness = false
-                            scheduleControlsAutoHide()
                         }
+                        swipeMode = 0
                     }
                 }
                 true
@@ -296,7 +426,23 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         busJob?.cancel()
         busJob = activityScope.launch {
             BlackScreenLyricsBus.state.collectLatest { state ->
-                if (state.currentLine.isNotBlank()) {
+                if (state.isLoadingLyrics && state.title.isNotBlank()) {
+                    stopGapPulse()
+                    lastDisplayedLyric = ""
+                    currentLineView.visibility = View.GONE
+                    trackCardView.visibility = View.VISIBLE
+                    trackTitleView.text = state.title
+                    trackArtistView.text = state.artist
+                    trackArtistView.visibility = if (state.artist.isNotBlank()) View.VISIBLE else View.GONE
+                    if (state.albumArt != null && !state.albumArt.isRecycled) {
+                        trackArtView.setImageBitmap(state.albumArt)
+                        trackArtView.visibility = View.VISIBLE
+                    } else {
+                        trackArtView.visibility = View.GONE
+                    }
+                } else if (state.currentLine.isNotBlank()) {
+                    trackCardView.visibility = View.GONE
+                    currentLineView.visibility = View.VISIBLE
                     val formatted = formatBlackScreenLyric(state.currentLine)
                     updateBlackScreenLine(formatted)
                     metaView.visibility = View.GONE
@@ -359,6 +505,54 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private fun stopGapPulse() {
         gapPulseAnimator?.cancel()
         gapPulseAnimator = null
+    }
+
+    private enum class MediaAction { PREVIOUS, PLAY_PAUSE, NEXT }
+
+    private fun activeMediaController(): MediaController? {
+        val manager = getSystemService(MediaSessionManager::class.java) ?: return null
+        val component = ComponentName(this, MediaNotificationListenerService::class.java)
+        val sessions = runCatching { manager.getActiveSessions(component) }.getOrNull().orEmpty()
+        val selectedPkg = MediaSourceStore.getSelectedPackage(this)
+        return sessions.firstOrNull { it.packageName == selectedPkg } ?: sessions.firstOrNull()
+    }
+
+    private fun handleMediaAction(action: MediaAction) {
+        val controller = activeMediaController() ?: run {
+            showHudFeedback("NO MEDIA SESSION")
+            return
+        }
+        val controls = controller.transportControls
+        when (action) {
+            MediaAction.PREVIOUS -> {
+                controls.skipToPrevious()
+                showHudFeedback("« PREV")
+            }
+            MediaAction.NEXT -> {
+                controls.skipToNext()
+                showHudFeedback("NEXT »")
+            }
+            MediaAction.PLAY_PAUSE -> {
+                val isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+                if (isPlaying) {
+                    controls.pause()
+                    showHudFeedback("❚❚ PAUSE")
+                } else {
+                    controls.play()
+                    showHudFeedback("▶ PLAY")
+                }
+            }
+        }
+    }
+
+    private fun showHudFeedback(text: String) {
+        if (!::hudFeedbackPill.isInitialized) return
+        hudFeedbackPill.animate().cancel()
+        hudFeedbackPill.text = text
+        hudFeedbackPill.visibility = View.VISIBLE
+        hudFeedbackPill.alpha = 1f
+        handler.removeCallbacks(hideFeedbackRunnable)
+        handler.postDelayed(hideFeedbackRunnable, 1600L)
     }
 
     private fun applyWindowBrightness(brightness: Float) {
@@ -454,6 +648,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         themeJob = null
         stopGapPulse()
         handler.removeCallbacks(hideControlsRunnable)
+        handler.removeCallbacks(hideFeedbackRunnable)
         sensorManager?.unregisterListener(this)
         handler.removeCallbacks(pixelShiftRunnable)
     }

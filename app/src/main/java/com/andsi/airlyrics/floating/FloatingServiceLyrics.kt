@@ -3,8 +3,24 @@ package com.andsi.airlyrics.floating
 import com.andsi.airlyrics.core.model.LyricsSearchMode
 import com.andsi.airlyrics.lyrics.LyricsSearchCoordinator
 import com.andsi.airlyrics.core.model.SongIdentity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.os.SystemClock
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.ImageSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import com.andsi.airlyrics.R
+import com.andsi.airlyrics.design.theme.ThemeStateHolder
+import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus
 import com.andsi.airlyrics.i18n.lyrics.localizedUnisonAttributionTitle
 import com.andsi.airlyrics.i18n.lyrics.localizedLyricsLookupMessage
 import com.andsi.airlyrics.lyrics.LyricsChange
@@ -110,9 +126,7 @@ internal fun FloatingLyricsService.loadLyricsForSong(
         showManualLyricsSearch(media.toSongIdentity())
         return
     }
-    renderer.show {
-        "${getString(R.string.ui_loading)}\n${media.displayText}"
-    }
+    showTrackLoadingCard(media)
     markLyricsLoading(media.playbackLyricsKey())
 
     lyricsLookupRunner.submit(
@@ -160,6 +174,62 @@ internal fun FloatingLyricsService.applyLyricsResult(
     renderer.clear()
     renderer.show { lookupFailureText(result.exceptionOrNull(), media) }
     markLyricsUnavailable(media.playbackLyricsKey())
+}
+
+internal fun FloatingLyricsService.showTrackLoadingCard(media: CurrentMediaInfo) {
+    val song = media.toSongIdentity()
+    BlackScreenLyricsBus.setLoading(
+        loading = true,
+        title = media.title,
+        artist = media.artist,
+        song = song
+    )
+    renderer.showStyled {
+        val art = BlackScreenLyricsBus.state.value.albumArt
+        val theme = ThemeStateHolder.current()
+        val density = resources.displayMetrics.density
+        val titleText = media.title.ifBlank { media.displayText }
+        val artistText = media.artist.trim()
+        SpannableStringBuilder().apply {
+            if (art != null && !art.isRecycled) {
+                val sizePx = (40 * density).toInt().coerceAtLeast(32)
+                val rounded = roundedArtBitmap(art, sizePx, 8f * density)
+                val drawable = BitmapDrawable(resources, rounded).apply {
+                    setBounds(0, 0, sizePx, sizePx)
+                }
+                append(" ")
+                setSpan(ImageSpan(drawable, ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                append("  ")
+            }
+            val titleStart = length
+            append(titleText)
+            setSpan(StyleSpan(Typeface.BOLD), titleStart, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            if (artistText.isNotBlank()) {
+                append('\n')
+                val artistStart = length
+                append(artistText)
+                setSpan(RelativeSizeSpan(0.78f), artistStart, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(
+                    ForegroundColorSpan(theme.overlaySecondaryLine),
+                    artistStart,
+                    length,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        }
+    }
+}
+
+private fun roundedArtBitmap(source: Bitmap, sizePx: Int, radiusPx: Float): Bitmap {
+    val scaled = Bitmap.createScaledBitmap(source, sizePx, sizePx, true)
+    val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(output)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val rect = RectF(0f, 0f, sizePx.toFloat(), sizePx.toFloat())
+    canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
+    paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+    canvas.drawBitmap(scaled, 0f, 0f, paint)
+    return output
 }
 
 private fun FloatingLyricsService.showUntimedLyricsStatus(
