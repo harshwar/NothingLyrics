@@ -102,14 +102,18 @@ open class FloatingLyricsService : Service() {
                 prefs.getString("overlay_animation_preset", OverlayPreset.SOFT.name)
             )
             val preset = OverlayPreset.entries.firstOrNull { it.name == presetName } ?: OverlayPreset.SOFT
-            OverlayAnimationSpec.fromPreset(preset)
+            val baseSpec = OverlayAnimationSpec.fromPreset(preset)
+            val interludeName = prefs.getString("interlude_style", null)
+            val interludeStyle = InterludeStyle.entries.firstOrNull { it.name == interludeName }
+                ?: baseSpec.interludeStyle
+            baseSpec.copy(interludeStyle = interludeStyle)
         },
         romanizationSettingsProvider = { RomanizationSettingsStore.getSettings(this) },
         mediaMetaProvider = { currentMedia.displayText },
     )
     private val overlayLayoutPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "anim_preset" || key == "overlay_animation_preset" || key == "is_vertical" ||
-            key == "is_vertical_strip" || key == "strip_edge" || key == "panel_mode"
+        if (key == "anim_preset" || key == "overlay_animation_preset" || key == "interlude_style" ||
+            key == "is_vertical" || key == "is_vertical_strip" || key == "strip_edge" || key == "panel_mode"
         ) {
             syncHandler.post {
                 if (::windowController.isInitialized) windowController.applyStyle()

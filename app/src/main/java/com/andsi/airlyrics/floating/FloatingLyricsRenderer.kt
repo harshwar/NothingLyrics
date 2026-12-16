@@ -402,9 +402,13 @@ internal class FloatingLyricsRenderer(
         val start = text.length
         text.append(INTERLUDE_DOTS)
         text.setSpan(
-            InterludeDotsSpan(view, interlude, ::getEstimatedPositionMs) {
-                playbackClock.isPlaying
-            },
+            InterludeDotsSpan(
+                view = view,
+                interlude = interlude,
+                positionMs = ::getEstimatedPositionMs,
+                isPlaying = { playbackClock.isPlaying },
+                style = animationSpecProvider().interludeStyle
+            ),
             start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         if (mode == LyricsLineDisplayMode.CURRENT_AND_NEXT ||
@@ -1029,40 +1033,51 @@ internal class FloatingLyricsRenderer(
             return
         }
 
-        setTextAnimationAlpha(view, 0f)
-        when (spec.lineStyle) {
-            LineChangeStyle.SCALE_FOCUS, LineChangeStyle.SPRING_POP -> {
-                val startScale = spec.neighbourScale.coerceIn(0.7f, 1f)
-                view.scaleX = startScale
-                view.scaleY = startScale
-                view.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(durationMs)
-                    .setInterpolator(interpolator)
-                    .start()
+        val textTarget = view as? LyricsTextAnimationTarget
+        if (textTarget != null) {
+            view.alpha = AirUiTokens.Motion.RestAlpha
+            val startAlpha = if (spec.lineStyle == LineChangeStyle.STEPPED_LED) 0.25f else 0f
+            val startOffsetY = when (spec.lineStyle) {
+                LineChangeStyle.SLIDE, LineChangeStyle.SLIDE_AND_FADE, LineChangeStyle.SCROLL_STACK,
+                LineChangeStyle.PER_WORD_RISE, LineChangeStyle.PER_CHARACTER_RISE -> travelPx
+                else -> 0f
             }
-            LineChangeStyle.SLIDE, LineChangeStyle.SLIDE_AND_FADE, LineChangeStyle.SCROLL_STACK,
-            LineChangeStyle.PER_WORD_RISE, LineChangeStyle.PER_CHARACTER_RISE, LineChangeStyle.TYPEWRITER -> {
-                if (travelPx > 0f) {
-                    view.translationY = travelPx
+            val startScale = when (spec.lineStyle) {
+                LineChangeStyle.SCALE_FOCUS, LineChangeStyle.SPRING_POP -> spec.neighbourScale.coerceIn(0.7f, 1f)
+                else -> 1f
+            }
+            val startReveal = if (spec.lineStyle == LineChangeStyle.TYPEWRITER) 0.05f else 1f
+            val stepped = spec.lineStyle == LineChangeStyle.STEPPED_LED
+            textTarget.setLyricsMotion(startAlpha, startOffsetY, startScale, startReveal, stepped)
+            textTarget.animateLyricsTextToRest(durationMs, interpolator)
+        } else {
+            setTextAnimationAlpha(view, 0f)
+            when (spec.lineStyle) {
+                LineChangeStyle.SCALE_FOCUS, LineChangeStyle.SPRING_POP -> {
+                    val startScale = spec.neighbourScale.coerceIn(0.7f, 1f)
+                    view.scaleX = startScale
+                    view.scaleY = startScale
                     view.animate()
-                        .translationY(0f)
+                        .scaleX(1f)
+                        .scaleY(1f)
                         .setDuration(durationMs)
                         .setInterpolator(interpolator)
                         .start()
                 }
+                LineChangeStyle.SLIDE, LineChangeStyle.SLIDE_AND_FADE, LineChangeStyle.SCROLL_STACK,
+                LineChangeStyle.PER_WORD_RISE, LineChangeStyle.PER_CHARACTER_RISE, LineChangeStyle.TYPEWRITER -> {
+                    if (travelPx > 0f) {
+                        view.translationY = travelPx
+                        view.animate()
+                            .translationY(0f)
+                            .setDuration(durationMs)
+                            .setInterpolator(interpolator)
+                            .start()
+                    }
+                }
+                LineChangeStyle.STEPPED_LED -> setTextAnimationAlpha(view, 0.25f)
+                LineChangeStyle.NONE, LineChangeStyle.FADE -> Unit
             }
-            LineChangeStyle.STEPPED_LED -> {
-                setTextAnimationAlpha(view, 0.25f)
-            }
-            LineChangeStyle.NONE, LineChangeStyle.FADE -> Unit
-        }
-
-        val textTarget = view as? LyricsTextAnimationTarget
-        if (textTarget != null) {
-            textTarget.animateLyricsTextToRest(durationMs, interpolator)
-        } else {
             view.animate()
                 .alpha(AirUiTokens.Motion.RestAlpha)
                 .setDuration(durationMs)

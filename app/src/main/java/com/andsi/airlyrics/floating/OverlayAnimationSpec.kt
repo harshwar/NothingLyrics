@@ -19,7 +19,15 @@ enum class WordHighlightStyle {
 
 enum class OverlayEasing { LINEAR, EASE_OUT, EASE_IN_OUT, OVERSHOOT, SPRING_SOFT, SPRING_BOUNCY }
 enum class ShowHideStyle { FADE, SLIDE_EDGE, SCALE, STEPPED }
-enum class InterludeStyle { STATIC_NOTE, PULSING_DOTS, BREATHING, DOT_ROW_FILLING }
+enum class InterludeStyle(val displayName: String) {
+    DOT_ROW_FILLING("Dots"),
+    EQUALIZER("Equalizer"),
+    WAVEFORM("Waveform"),
+    PROGRESS_BAR("Progress"),
+    BREATHING("Breathing"),
+    PULSING_DOTS("Pulse"),
+    STATIC_NOTE("Note")
+}
 enum class TrackChangeStyle { CROSSFADE, SLIDE, INSTANT }
 
 enum class OverlayPreset(val displayName: String) {

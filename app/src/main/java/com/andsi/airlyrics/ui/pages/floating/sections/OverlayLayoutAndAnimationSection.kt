@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.andsi.airlyrics.floating.InterludeStyle
 import com.andsi.airlyrics.floating.OverlayPreset
 import com.andsi.airlyrics.lyrics.romanization.IndicStyle
 import com.andsi.airlyrics.settings.store.RomanizationDisplayMode
@@ -170,6 +171,38 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
         addView(HorizontalScrollView(host).apply {
             isHorizontalScrollBarEnabled = false
             addView(chipRow)
+        })
+
+        addView(spacer(host, 12))
+        addView(label(host, "INTERLUDE EFFECT", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val interludeStyles = InterludeStyle.entries
+        val savedInterludeName = layoutPrefs.getString("interlude_style", InterludeStyle.DOT_ROW_FILLING.name)
+        var selectedInterlude = interludeStyles.firstOrNull { it.name == savedInterludeName }
+            ?: InterludeStyle.DOT_ROW_FILLING
+        val interludeRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        val interludeChips = mutableMapOf<InterludeStyle, TextView>()
+        interludeStyles.forEachIndexed { index, style ->
+            val chip = nothingChip(host, style.displayName.uppercase(), style == selectedInterlude) {
+                selectedInterlude = style
+                interludeChips.forEach { (s, view) -> view.isSelected = (s == selectedInterlude) }
+                host.appearance.refresh()
+                layoutPrefs.edit().putString("interlude_style", style.name).apply()
+                host.applyFloatingStyle(scope.style())
+            }
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (index > 0) marginStart = host.dp(8)
+            }
+            interludeChips[style] = chip
+            interludeRow.addView(chip, lp)
+        }
+        addView(HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(interludeRow)
         })
     })
 

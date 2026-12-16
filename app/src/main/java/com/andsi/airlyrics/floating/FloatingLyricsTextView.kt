@@ -218,6 +218,14 @@ internal class FloatingLyricsTextView @JvmOverloads constructor(
     }
 
     private var lyricContentAlpha: Float = REST_ALPHA
+    private var lyricOffsetY: Float = 0f
+    private var lyricScale: Float = 1f
+    private var lyricRevealProgress: Float = 1f
+    private var startContentAlpha: Float = REST_ALPHA
+    private var startOffsetY: Float = 0f
+    private var startScale: Float = 1f
+    private var startRevealProgress: Float = 1f
+    private var lyricStepped: Boolean = false
 
     private var lyricAnimator: ValueAnimator? = null
 
@@ -229,6 +237,25 @@ internal class FloatingLyricsTextView @JvmOverloads constructor(
 
     override fun setLyricsTextAlpha(alpha: Float) {
         lyricContentAlpha = alpha.coerceIn(0f, 1f)
+        lyricOffsetY = 0f
+        lyricScale = 1f
+        lyricRevealProgress = 1f
+        lyricStepped = false
+        invalidate()
+    }
+
+    override fun setLyricsMotion(
+        alpha: Float,
+        offsetY: Float,
+        scale: Float,
+        reveal: Float,
+        stepped: Boolean
+    ) {
+        lyricContentAlpha = alpha.coerceIn(0f, 1f)
+        lyricOffsetY = offsetY
+        lyricScale = scale.coerceIn(0.5f, 1.5f)
+        lyricRevealProgress = reveal.coerceIn(0f, 1f)
+        lyricStepped = stepped
         invalidate()
     }
 
@@ -238,13 +265,26 @@ internal class FloatingLyricsTextView @JvmOverloads constructor(
     ) {
         cancelLyricsTextAnimation()
 
-        if (lyricContentAlpha == REST_ALPHA) return
+        if (lyricContentAlpha == REST_ALPHA && lyricOffsetY == 0f &&
+            lyricScale == 1f && lyricRevealProgress == 1f
+        ) return
 
-        val animator = ValueAnimator.ofFloat(lyricContentAlpha, REST_ALPHA).apply {
+        startContentAlpha = lyricContentAlpha
+        startOffsetY = lyricOffsetY
+        startScale = lyricScale
+        startRevealProgress = lyricRevealProgress
+
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
             this.interpolator = interpolator
             addUpdateListener { animation ->
-                setLyricsTextAlpha(animation.animatedValue as Float)
+                val raw = (animation.animatedValue as Float).coerceIn(0f, 1f)
+                val t = if (lyricStepped) ((raw * 4f).toInt() / 4f) else raw
+                lyricContentAlpha = startContentAlpha + (REST_ALPHA - startContentAlpha) * t
+                lyricOffsetY = startOffsetY * (1f - t)
+                lyricScale = startScale + (1f - startScale) * t
+                lyricRevealProgress = startRevealProgress + (1f - startRevealProgress) * t
+                invalidate()
             }
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: Animator) {
@@ -288,7 +328,17 @@ internal class FloatingLyricsTextView @JvmOverloads constructor(
         if ((dots == null) && (lyricContentAlpha <= 0f)) return
 
         canvas.withSave {
-            clipRect(0, 0, width, height)
+            if (lyricRevealProgress < 1f) {
+                clipRect(0f, 0f, width * lyricRevealProgress, height.toFloat())
+            } else {
+                clipRect(0, 0, width, height)
+            }
+            if (lyricOffsetY != 0f) {
+                translate(0f, lyricOffsetY)
+            }
+            if (lyricScale != 1f) {
+                scale(lyricScale, lyricScale, width / 2f, height / 2f)
+            }
             if (dots != null) {
                 drawPreviewInterlude(this, dots)
             } else if (lyricContentAlpha >= REST_ALPHA) {
@@ -337,6 +387,14 @@ internal interface LyricsTextAnimationTarget {
     fun cancelLyricsTextAnimation()
 
     fun setLyricsTextAlpha(alpha: Float)
+
+    fun setLyricsMotion(
+        alpha: Float,
+        offsetY: Float = 0f,
+        scale: Float = 1f,
+        reveal: Float = 1f,
+        stepped: Boolean = false
+    ) = setLyricsTextAlpha(alpha)
 
     fun animateLyricsTextToRest(durationMs: Long, interpolator: TimeInterpolator)
 }
