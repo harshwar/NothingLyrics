@@ -1,3 +1,0 @@
-v1.0.2
-
-• 重构了 MainActivity，减轻 MainActivity 的职责压力。
