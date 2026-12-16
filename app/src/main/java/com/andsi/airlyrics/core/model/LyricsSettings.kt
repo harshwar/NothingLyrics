@@ -27,14 +27,10 @@ enum class LyricsSearchSource(val key: String) {
     /** Persisted compatibility value. New UI models local-only behavior with [LyricsSettings.autoSearchOnline]. */
     LOCAL_ONLY("local_only"),
     NETEASE("netease"),
-    MUSIXMATCH("musixmatch"),
-    LRCLIB("lrclib"),
-    SPICY("spicy"),
-    APPLE("apple"),
-    UNISON("unison");
+    LRCLIB("lrclib");
 
     companion object {
-        val onlineSources: List<LyricsSearchSource> = listOf(NETEASE, MUSIXMATCH, LRCLIB, SPICY, APPLE, UNISON)
+        val onlineSources: List<LyricsSearchSource> = listOf(LRCLIB, NETEASE)
 
         fun fromKeyOrNull(key: String?): LyricsSearchSource? {
             return entries.firstOrNull { it.key == key }

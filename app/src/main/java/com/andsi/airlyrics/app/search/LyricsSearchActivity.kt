@@ -763,11 +763,7 @@ class LyricsSearchActivity : AppCompatActivity() {
         appBar.setExpanded(false,ValueAnimator.areAnimatorsEnabled())
     }
 
-    private fun showSpotifyIdSearch() {
-        if (supportFragmentManager.findFragmentByTag(SpotifyIdSearchDialog.TAG) != null) return
-        SpotifyIdSearchDialog.create(session.state.value.results[LyricsSearchSource.SPICY]?.spotifyId)
-            .show(supportFragmentManager,SpotifyIdSearchDialog.TAG)
-    }
+    private fun showSpotifyIdSearch() = Unit
 
     private fun showWordLyricsSearch() {
         if(supportFragmentManager.findFragmentByTag(WordLyricsSearchDialog.TAG)!=null) return

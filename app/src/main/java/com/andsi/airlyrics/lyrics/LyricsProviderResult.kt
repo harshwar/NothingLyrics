@@ -13,7 +13,6 @@ data class LyricsProviderResult(
     val access: LyricsAccess? = null,
     val manualLocal: Boolean = false,
     val selectedManually: Boolean = false,
-    val pendingSpicyLyrics: PendingSpicyLyrics? = null,
     val untimedLyrics: UntimedLyrics? = null,
     val unisonOrigin: UnisonLyricsOrigin? = null,
 ) {
@@ -35,5 +34,3 @@ data class LyricsProviderResult(
 internal fun LyricsProviderResult.hasUsableLyrics(): Boolean {
     return untimedLyrics?.hasContent == true || lineLrc.isNotBlank() || !translatedLrc.isNullOrBlank()
 }
-
-data class PendingSpicyLyrics(val raw: String, val searchKey: String, val fetchedAtMs: Long)

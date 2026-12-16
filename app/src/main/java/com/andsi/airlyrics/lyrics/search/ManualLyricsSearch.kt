@@ -1,12 +1,10 @@
 package com.andsi.airlyrics.lyrics.search
 
 import android.content.Context
-import com.andsi.airlyrics.BuildConfig
 import com.andsi.airlyrics.core.model.LyricsSearchSource
 import com.andsi.airlyrics.core.model.SongIdentity
 import com.andsi.airlyrics.lyrics.*
 import com.andsi.airlyrics.lyrics.providers.*
-import com.andsi.airlyrics.lyrics.storage.SpicyLyricsCache
 import org.json.JSONObject
 import org.json.JSONException
 
@@ -22,24 +20,14 @@ internal data class SpotifyIdLyricsResult(val candidate: LyricsCandidate, val ly
 internal class ManualLyricsSearch(
     private val context: Context,
     private val nativeCall: (String, LyricsLookupCancellationToken) -> String = { request, token ->
-        val provider = JSONObject(request).getString("provider")
-        if (provider == LyricsSearchSource.APPLE.key) {
-            AppleManualLyricsRequest.execute(context, request, token)
-        } else {
-            val key = if (provider == LyricsSearchSource.SPICY.key) BuildConfig.SPICY_CLIENT_KEY else ""
-            withNativeLyricsCancellation(token) { lookup ->
-                ManualLyricsNative.requestJson(request, key, lookup)
-            }
+        withNativeLyricsCancellation(token) { lookup ->
+            ManualLyricsNative.requestJson(request, "", lookup)
         }
     }
 ) {
     private val committer = LyricsResultCommitter(context)
-    private val unison = UnisonLyricsClient { request, token -> nativeCall(request, requireNotNull(token)) }
 
     fun searchCandidates(source: LyricsSearchSource, query: SongIdentity, token: LyricsLookupCancellationToken): List<LyricsCandidate> {
-        if (source == LyricsSearchSource.UNISON) {
-            return unison.search(query, token).map { LyricsCandidate(source, it.id.toString(), it.song, it.score) }
-        }
         val json = request(source, "search", "", query, token)
         val array = json.getJSONArray("candidates")
         return (0 until array.length()).map { index ->
@@ -50,23 +38,7 @@ internal class ManualLyricsSearch(
     }
 
     fun fetchLyricsBySpotifyTrackId(id: String, mediaSong: SongIdentity?, target: SongIdentity,
-        token: LyricsLookupCancellationToken): SpotifyIdLyricsResult? {
-        val parsedId = com.andsi.airlyrics.core.model.SpotifyTrackId.parse(id)
-            ?: throw IllegalArgumentException("Invalid Spotify track ID")
-        // A pasted ID may describe another recording. Unknown metadata stays unknown.
-        val candidate = LyricsCandidate(LyricsSearchSource.SPICY, parsedId,
-            mediaSong ?: SongIdentity("", "", "", 0L), 0.0, spotifyIdMatch = true)
-        val result = fetchCandidateLyrics(candidate, target, token) as? ManualLyricsFetchResult.Available ?: return null
-        return result.lyrics.takeIf { it.manualUnavailableReason() == null }?.let { lyrics ->
-            val song = SongIdentity(
-                lyrics.matchedTitle.ifBlank { candidate.song.title },
-                lyrics.matchedArtist.ifBlank { candidate.song.artist },
-                lyrics.matchedAlbum.ifBlank { candidate.song.album },
-                lyrics.matchedDurationMs.takeIf { it > 0 } ?: candidate.song.durationMs
-            )
-            SpotifyIdLyricsResult(candidate.copy(song = song), lyrics)
-        }
-    }
+        token: LyricsLookupCancellationToken): SpotifyIdLyricsResult? = null
 
     fun resolveInternationalTitle(query: SongIdentity, token: LyricsLookupCancellationToken): SongIdentity? {
         val resolved = InternationalTitleResolver.resolve(LyricsLookupRequest(
@@ -78,11 +50,6 @@ internal class ManualLyricsSearch(
 
     fun fetchCandidateLyrics(candidate: LyricsCandidate, target: SongIdentity, token: LyricsLookupCancellationToken): ManualLyricsFetchResult {
         try {
-            if (candidate.source == LyricsSearchSource.UNISON) {
-                val version = unison.fetchVersion(candidate.id.toLong(), token)
-                    ?: return ManualLyricsFetchResult.Unavailable(LyricsUnavailableReason.UNKNOWN)
-                return ManualLyricsFetchResult.Available(version.lyrics)
-            }
             val response = request(candidate.source, "fetch", candidate.id, candidate.song, token, candidate.storefront)
             if (response.optString("content_state") == "empty") {
                 val reason = LyricsUnavailableReason.fromWire(response.optString("reason"))
@@ -90,39 +57,7 @@ internal class ManualLyricsSearch(
                     emptyLyrics(candidate) else ManualLyricsFetchResult.Unavailable(reason)
             }
             val raw = response.toString()
-            if (candidate.source == LyricsSearchSource.SPICY) {
-                val body = response.getJSONObject("response").getJSONObject("Body")
-                require(body.getString("id") == candidate.id) { "Candidate identity mismatch" }
-                val type = body.getString("Type")
-                if (type !in setOf("Syllable", "Line", "Static")) {
-                    return ManualLyricsFetchResult.Unavailable(LyricsUnavailableReason.UNSUPPORTED_FORMAT)
-                }
-                if (type != "Static") {
-                    val content = body.getJSONArray("Content")
-                    if (content.length() == 0) return emptyLyrics(candidate)
-                    for (index in 0 until content.length()) content.getJSONObject(index).getString("Type")
-                    if ((0 until content.length()).all { content.getJSONObject(it).getString("Type") == "Instrumental" })
-                        return emptyLyrics(candidate)
-                }
-                val fetchedAt = System.currentTimeMillis()
-                val key = SpicyLyricsCache.key(target.title, target.artist, target.durationMs)
-                val lyrics = SpicyLyricsParser.parse(raw, key, fetchedAt)?.copy(
-                    pendingSpicyLyrics = PendingSpicyLyrics(raw, "manual:${candidate.id}", fetchedAt)
-                )
-                val reason = lyrics?.manualUnavailableReason()
-                return if (lyrics != null && reason == null) ManualLyricsFetchResult.Available(lyrics)
-                else ManualLyricsFetchResult.Unavailable(reason ?: LyricsUnavailableReason.NO_USABLE_LINES)
-            }
             val t = candidate.song
-            if (candidate.source == LyricsSearchSource.APPLE) {
-                require(response.getString("id") == candidate.id) { "Candidate identity mismatch" }
-                val lyrics = AppleLyricsProvider.parse(raw, t.title, t.artist, t.album, t.durationMs)
-                val reason = lyrics?.manualUnavailableReason()
-                return if (lyrics != null && reason == null &&
-                    (lyrics.lineLrc.isNotBlank() || !lyrics.translatedLrc.isNullOrBlank()))
-                    ManualLyricsFetchResult.Available(lyrics)
-                else ManualLyricsFetchResult.Unavailable(reason ?: LyricsUnavailableReason.NO_USABLE_LINES)
-            }
             val parsed = NativeLyricsResultParser.parse(raw, candidate.source.key, t.title,t.artist,t.album,t.durationMs)
             require(parsed.id == candidate.id) { "Candidate identity mismatch" }
             val lyrics = LyricsProviderResult(candidate.source.key, candidate.source.key,

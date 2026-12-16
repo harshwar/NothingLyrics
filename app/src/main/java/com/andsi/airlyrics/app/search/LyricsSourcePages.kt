@@ -444,8 +444,8 @@ internal class LyricsSourcePages(
             if(!samePage) restorePageOnCommit=true
             if(openingDetail || (result.loading && result.candidates.isEmpty())) resetScrollOnResult=true
             if(returningToSongs) restoreCatalogueOnCommit=true
-            tools.visibility = if (key==LyricsSearchSource.NETEASE || key==LyricsSearchSource.SPICY) VISIBLE else GONE
-            idSearch.visibility=if(key==LyricsSearchSource.SPICY) VISIBLE else GONE
+            tools.visibility = if (key==LyricsSearchSource.NETEASE) VISIBLE else GONE
+            idSearch.visibility=GONE
             wordSearch.visibility=if(key==LyricsSearchSource.NETEASE) VISIBLE else GONE
             wordSearch.text=result.wordQuery?.title
                 ?: context.getString(R.string.search_try_word_search)

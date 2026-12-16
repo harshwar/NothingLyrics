@@ -35,11 +35,7 @@ internal fun lyricsSourceTitleRes(lyricsSearchSource: LyricsSearchSource): Int =
     when (lyricsSearchSource) {
         LyricsSearchSource.LOCAL_ONLY -> R.string.ui_local_only
         LyricsSearchSource.NETEASE -> R.string.ui_netease_cloud_music
-        LyricsSearchSource.MUSIXMATCH -> R.string.provider_musixmatch
         LyricsSearchSource.LRCLIB -> R.string.provider_lrclib
-        LyricsSearchSource.SPICY -> if (!com.andsi.airlyrics.core.model.LyricsSourceCapability.spicyConfigured(com.andsi.airlyrics.BuildConfig.SPICY_CLIENT_KEY)) R.string.provider_spicy_unavailable else R.string.provider_spicy
-        LyricsSearchSource.APPLE -> R.string.provider_apple
-        LyricsSearchSource.UNISON -> R.string.provider_unison
     }
 
 @StringRes
@@ -47,11 +43,7 @@ internal fun lyricsSourceCompactTitleRes(lyricsSearchSource: LyricsSearchSource)
     when (lyricsSearchSource) {
         LyricsSearchSource.LOCAL_ONLY -> R.string.ui_local_only
         LyricsSearchSource.NETEASE -> R.string.provider_netease_compact
-        LyricsSearchSource.MUSIXMATCH -> R.string.provider_musixmatch_compact
         LyricsSearchSource.LRCLIB -> R.string.provider_lrclib
-        LyricsSearchSource.SPICY -> R.string.provider_spicy
-        LyricsSearchSource.APPLE -> R.string.provider_apple
-        LyricsSearchSource.UNISON -> R.string.provider_unison
     }
 
 internal fun Context.localizedLyricsContentModeTitle(mode: LyricsContentDisplayMode): String =

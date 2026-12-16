@@ -40,8 +40,7 @@ internal fun orderedLyricsSourceOptions(
 internal class LyricsSourceOptionButton(
     private val host: MainUiHost,
     val source: LyricsSearchSource,
-    compactTitle: String,
-    private val spicyConfigured: () -> Boolean = { com.andsi.airlyrics.core.model.LyricsSourceCapability.spicyConfigured(com.andsi.airlyrics.BuildConfig.SPICY_CLIENT_KEY) }
+    compactTitle: String
 ) : FrameLayout(host) {
     private var selectedPriority: Int? = null
     private val sourceTooltip = LyricsSourceTooltip(host, this)
@@ -78,13 +77,7 @@ internal class LyricsSourceOptionButton(
         clipToPadding = false
         enableSoftPressFeedback(AirUiTokens.Motion.OptionPressScale)
         setOnLongClickListener {
-            sourceTooltip.show(
-                when (source) {
-                    LyricsSearchSource.SPICY -> host.getString(R.string.ui_lyrics_source_spicy_hint)
-                    LyricsSearchSource.APPLE -> host.getString(R.string.ui_lyrics_source_apple_hint)
-                    else -> contentDescription
-                }
-            )
+            sourceTooltip.show(contentDescription)
             true
         }
 
@@ -120,7 +113,7 @@ internal class LyricsSourceOptionButton(
         deferHighlight: Boolean = false
     ) {
         this.selectedPriority = selectedPriority
-        val configured = source != LyricsSearchSource.SPICY || spicyConfigured()
+        val configured = true
         isEnabled = configured || selectedPriority != null
         alpha = if (configured) 1f else AirUiTokens.Button.DisabledAlpha
         val selected = selectedPriority != null

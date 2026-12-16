@@ -8,12 +8,6 @@ import com.andsi.airlyrics.lyrics.parser.WordByWordLrcParser
 
 internal object WordByWordEditorStorage {
     fun read(context: Context, item: LyricsStorage.LocalLyricsItem): String? = LyricsStorage.withStorageLock {
-        if (item.indexKey.startsWith(SpicyLyricsCache.PREFIX)) {
-            val result = SpicyLyricsCache.forContext(context).read(item.indexKey.removePrefix(SpicyLyricsCache.PREFIX))
-                ?: return@withStorageLock null
-            return@withStorageLock EditableWordByWordDocument(result.wordByWordLines, translatedLrc = result.translatedLrc)
-                .takeIf { it.lines.isNotEmpty() }?.serialize()
-        }
         val entry = LyricsIndexStore.read(context).singleOrNull { it.key == item.indexKey }
             ?: return@withStorageLock null
         val text = LyricsFileStore.readManagedLyrics(context, entry.wordByWordFile)
@@ -26,9 +20,6 @@ internal object WordByWordEditorStorage {
         val invalid = document.invalidLines()
         if (document.lines.isEmpty() || invalid.isNotEmpty())
             return LyricsStorage.LocalLyricsUpdateResult(false, invalid)
-        if (item.indexKey.startsWith(SpicyLyricsCache.PREFIX)) {
-            return SpicyLyricsCache.forContext(context).editWords(item.indexKey.removePrefix(SpicyLyricsCache.PREFIX), document)
-        }
         return LyricsStorage.withStorageLock {
             val entry = LyricsIndexStore.read(context).singleOrNull { it.key == item.indexKey }
                 ?: return@withStorageLock LyricsStorage.LocalLyricsUpdateResult(false)

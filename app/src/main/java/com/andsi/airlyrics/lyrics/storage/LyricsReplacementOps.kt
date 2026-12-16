@@ -19,10 +19,9 @@ internal object LyricsReplacementOps {
         if (current != item) return@withStorageLock Result.STALE
         val song = SongIdentity(item.title, item.artist, item.album, item.durationMs)
         val entries = indexIo.read(context)
-        val isCache = item.indexKey.startsWith(SpicyLyricsCache.PREFIX)
-        val key = if (isCache) song.storageKey() else item.indexKey
+        val key = item.indexKey
         val existing = entries.singleOrNull { it.key == key }
-        if (!isCache && existing == null) return@withStorageLock Result.STALE
+        if (existing == null) return@withStorageLock Result.STALE
         val plainPath = existing?.lyricsTextFile?.takeIf { it.isNotBlank() && existing.isUntimed == document.isUntimed }
             ?: LyricsFileNaming.managedRelativePath(LyricsFileNaming.managedLyricsTextFileName(song, document.isUntimed))
         val obsolete = existing?.lyricsTextFile?.takeIf { it.isNotBlank() && it != plainPath }
@@ -74,9 +73,6 @@ internal object LyricsReplacementOps {
         if (!saved) return@withStorageLock rollback()
         // Imported lyrics are durable local content, independent of the online cache lifetime.
         ManualLyricsSelectionStore.forget(context, song)
-        val cache = SpicyLyricsCache.forContext(context)
-        cache.delete(SpicyLyricsCache.key(song.title, song.artist, song.durationMs))
-        if (isCache) cache.delete(item.indexKey.removePrefix(SpicyLyricsCache.PREFIX))
         LyricsStorage.markContentChanged()
         Result.SAVED
     }

@@ -6,8 +6,6 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import com.andsi.airlyrics.ui.state.confirmOperation
 import com.andsi.airlyrics.ui.model.ConfirmationAction
-import com.andsi.airlyrics.apple.AppleMusicSessionStore
-import com.andsi.airlyrics.ui.navigation.SettingsSubPage
 import com.andsi.airlyrics.ui.theme.colorAccent
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.LyricsSearchSource
@@ -55,23 +53,6 @@ internal fun createLyricsSettingsPage(activity: MainUiHost): View  = with(activi
     )
 
     cards.addView(createLyricsSourceOrderCard(activity, settings))
-
-    cards.addView(
-        card(activity) {
-            isFocusable = true
-            enableSoftPressFeedback(AirUiTokens.Motion.StrongPressScale)
-            setOnClickListener {
-                uiActions.openSettingsSubPage(SettingsSubPage.APPLE_ACCOUNT)
-            }
-            addView(adaptiveHeader(
-                bigText(activity, getString(R.string.ui_apple_account)),
-                endIcon = airIconView(R.drawable.ic_air_chevron_right, colorAccent)
-            ))
-            addView(normalText(activity, AppleMusicSessionStore.load(activity)
-                ?.let { getString(R.string.ui_apple_logged_in_as, it.storefront.uppercase()) }
-                ?: getString(R.string.ui_apple_not_logged_in)))
-        }
-    )
 
     val directoryLabel = getString(R.string.ui_save_folder)
     val directoryPath = normalText(activity, directoryLabel + settings.lyricsDirectoryPath)
@@ -131,7 +112,7 @@ internal fun createLyricsSettingsPage(activity: MainUiHost): View  = with(activi
         recentLyricsCard.refreshContent()
     }
 
-    listOf("current", "search", "sources", "apple_account", "directory", "recent", "delete").forEachIndexed { index, name ->
+    listOf("current", "search", "sources", "directory", "recent", "delete").forEachIndexed { index, name ->
         cards.getChildAt(index).setTag(R.id.interaction_anchor, "lyrics.settings.$name")
     }
     container.addView(cards)

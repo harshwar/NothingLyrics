@@ -17,10 +17,6 @@ object LocalLyricsProvider : LyricsProvider {
             val song = SongIdentity(request.title, request.artist, request.album, request.durationMs)
             ManualLyricsSelectionStore.read(request.context, song)?.let { return@withStorageLock it.result }
             val info = LyricsStorage.readLyricsTextInfo(request.context, request.title, request.artist, request.durationMs)
-            if (info?.providerId == "spicy" && info.indexKey.startsWith("spicy:")) {
-                return@withStorageLock com.andsi.airlyrics.lyrics.storage.SpicyLyricsCache.forContext(request.context)
-                    .read(info.indexKey.removePrefix("spicy:"))
-            }
             val lyricsText = LyricsStorage.readLyricsText(
                 context = request.context,
                 title = request.title,

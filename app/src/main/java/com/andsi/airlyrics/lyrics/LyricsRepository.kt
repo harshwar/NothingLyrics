@@ -5,13 +5,9 @@ import com.andsi.airlyrics.lyrics.providers.SongAliasNative
 import android.content.Context
 import android.util.Log
 import com.andsi.airlyrics.BuildConfig
-import com.andsi.airlyrics.lyrics.providers.SpicyLyricsProvider
-import com.andsi.airlyrics.lyrics.providers.AppleLyricsProvider
 import com.andsi.airlyrics.lyrics.providers.LocalLyricsProvider
 import com.andsi.airlyrics.lyrics.providers.LrclibLyricsProvider
-import com.andsi.airlyrics.lyrics.providers.MusixmatchLyricsProvider
 import com.andsi.airlyrics.lyrics.providers.NeteaseLyricsProvider
-import com.andsi.airlyrics.lyrics.providers.UnisonLyricsClient
 import com.andsi.airlyrics.lyrics.storage.LyricsStorage
 import com.andsi.airlyrics.lyrics.storage.SongAliasStore
 import com.andsi.airlyrics.core.model.SongIdentity
@@ -24,11 +20,7 @@ import kotlin.time.TimeSource
 object LyricsRepository {
     private val onlineLyricsProviders = mapOf(
         LyricsSearchSource.NETEASE to NeteaseLyricsProvider,
-        LyricsSearchSource.MUSIXMATCH to MusixmatchLyricsProvider,
         LyricsSearchSource.LRCLIB to LrclibLyricsProvider,
-        LyricsSearchSource.SPICY to SpicyLyricsProvider,
-        LyricsSearchSource.APPLE to AppleLyricsProvider,
-        LyricsSearchSource.UNISON to UnisonLyricsClient(),
     )
 
     fun lookupLyricsForPlayback(

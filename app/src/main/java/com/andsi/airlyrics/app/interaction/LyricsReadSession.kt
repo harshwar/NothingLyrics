@@ -54,7 +54,7 @@ internal class LyricsReadSession(
         val target = media?.takeUnless { it.isEmpty || kind == LyricsReadKind.SAVED }
         val offset = target?.let { LyricsOffsetStore.getOffsetMs(context, it.toSongIdentity()) } ?: 0L
         val word = LyricsSettingsStore.isWordByWordLyricsEnabled(context)
-        val onlineWords = word && LyricsSearchSource.SPICY in LyricsSettingsStore.getLyricsSearchSources(context)
+        val onlineWords = false
         val key = Key(target?.toSongIdentity(), LyricsStorage.currentRevision(), LyricsStorage.getLyricsDirRawPath(context), offset, word, limit, onlineWords)
         val old = entries[kind]
         if (!force && old?.key == key && !old.task.isCancelled && (!old.task.isCompleted || old.task.getCompleted().isSuccess)) return old.task
