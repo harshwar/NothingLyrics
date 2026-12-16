@@ -33,7 +33,6 @@ import com.andsi.airlyrics.lyrics.storage.LyricsStorage
 import com.andsi.airlyrics.media.CurrentMediaReader
 import com.andsi.airlyrics.media.model.CurrentMediaInfo
 import com.andsi.airlyrics.media.toSongIdentity
-import com.andsi.airlyrics.ui.model.MascotSession
 import com.andsi.airlyrics.ui.model.RefreshState
 import com.andsi.airlyrics.ui.navigation.Page
 import com.andsi.airlyrics.ui.navigation.SettingsSubPage
@@ -90,7 +89,6 @@ internal class MainViewModel(
             .also { editorSession = it }
 
     val interactions = com.andsi.airlyrics.ui.state.MainInteractionState(savedStateHandle)
-    val mascotSession = MascotSession()
 
     private val _uiState = MutableStateFlow(restoredState())
     val uiState: StateFlow<MainScreenState> = _uiState.asStateFlow()

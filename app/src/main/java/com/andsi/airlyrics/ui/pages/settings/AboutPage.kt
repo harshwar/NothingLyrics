@@ -32,19 +32,14 @@ import com.andsi.airlyrics.design.tokens.AirUiTokens
 // Motion Prompt #049 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#049
 internal fun createAboutSettingsPage(activity: MainUiHost, animateChildren: Boolean): View = with(activity) {
     val container = com.andsi.airlyrics.ui.components.pageContainer(activity)
-    val dragOverlay = MascotDragOverlay(activity)
-    val aboutHeader = aboutLogoHeader(dragOverlay)
+    val aboutHeader = aboutLogoHeader()
     container.addView(settingsBackHeader(getString(R.string.ui_about)))
     container.addView(aboutHeader)
     val page = scroll(activity, container, animateChildren = false)
     if (animateChildren) {
         revealAboutContent(page, aboutHeader.getChildAt(1), aboutHeader.getChildAt(2))
     }
-    return FrameLayout(activity).apply {
-        clipChildren = false
-        addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        addView(dragOverlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    }
+    return page
 }
 
 private fun MainUiHost.revealAboutContent(page: View, title: View, details: View) {
@@ -108,7 +103,7 @@ private fun MainUiHost.revealAboutContent(page: View, title: View, details: View
     }
 }
 
-private fun MainUiHost.aboutLogoHeader(dragOverlay: MascotDragOverlay): LinearLayout {
+private fun MainUiHost.aboutLogoHeader(): LinearLayout {
     val activity = this
     return LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
@@ -121,30 +116,13 @@ private fun MainUiHost.aboutLogoHeader(dragOverlay: MascotDragOverlay): LinearLa
         layoutParams = params
         setPadding(0, dp(AirUiTokens.Space.Xxs), 0, dp(AirUiTokens.Space.Lg))
 
-        val easterEggOverlay = EasterEggOverlay(activity)
-
-        addView(FrameLayout(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-            minimumHeight = dp(AboutTokens.HEADER_MIN_HEIGHT_DP)
-
-            addView(InteractiveLogoView(activity, dragOverlay) {
-                easterEggOverlay.onLogoClicked()
-            }.apply {
-                layoutParams = FrameLayout.LayoutParams(dp(AboutTokens.LOGO_SIZE_DP), dp(AboutTokens.LOGO_SIZE_DP), Gravity.CENTER)
-            })
-
-            addView(easterEggOverlay.apply {
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                )
-            })
+        addView(ImageView(activity).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(AboutTokens.LOGO_SIZE_DP), dp(AboutTokens.LOGO_SIZE_DP))
         })
 
-        addView(bigText(activity, "AirLyrics").apply {
+        addView(bigText(activity, getString(R.string.app_name)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(AirUiTokens.Space.Xl), 0, 0)
         })
@@ -165,14 +143,13 @@ private fun MainUiHost.aboutLogoHeader(dragOverlay: MascotDragOverlay): LinearLa
                 marginEnd = dp(AirUiTokens.Space.Xl)
             })
 
-            addView(githubIconButton(activity, dragOverlay))
+            addView(githubIconButton(activity))
         })
     }
 }
 
-private fun MainUiHost.githubIconButton(activity: MainUiHost, dragOverlay: MascotDragOverlay): View {
+private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     return FrameLayout(activity).apply {
-        dragOverlay.setGithubTarget(this)
         layoutParams = LinearLayout.LayoutParams(dp(AboutTokens.GITHUB_BUTTON_WIDTH_DP), dp(AboutTokens.GITHUB_BUTTON_HEIGHT_DP))
         background = GradientDrawable().apply {
             cornerRadius = dp(AirUiTokens.Radius.Pill).toFloat()

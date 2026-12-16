@@ -121,7 +121,6 @@ internal class MainActivityUiHost(
         if (batchLyricsSession.begin(items, delete) && !delete) graph.launchers.selectBatchLyricsFiles()
     }
     override val interactions get() = graph.viewModel.interactions
-    override val mascotSession get() = graph.viewModel.mascotSession
     override var appUpdates: AppUpdateUi? = null
         private set
 
