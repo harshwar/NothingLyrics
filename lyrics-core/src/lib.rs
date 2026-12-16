@@ -16,7 +16,6 @@ use std::time::{Duration, Instant};
 use unicode_normalization::UnicodeNormalization;
 
 mod aliases;
-mod apple;
 mod confidence;
 mod diagnostics;
 mod discovery;
@@ -27,15 +26,12 @@ mod manual;
 mod manual_qq;
 mod manual_words;
 mod matching;
-mod musixmatch;
 #[cfg(test)]
 mod native_result_contract_tests;
 mod qq;
 mod qrc_crypto;
 mod recording;
-mod spicy;
 mod timed;
-mod unison;
 
 const NETEASE_LOOKUP_TIMEOUT: Duration = Duration::from_secs(12);
 const NETEASE_MAX_REQUESTS: usize = 8;
@@ -166,163 +162,6 @@ pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_InternationalTi
 
 // Keep the benchmark and existing native callers on the original-title entry point.
 #[no_mangle]
-pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_SpicyLyricsNative_fetchLyricsJson(
-    env: JNIEnv,
-    this: JObject,
-    title: JString,
-    artist: JString,
-    album: JString,
-    duration_ms: jni::sys::jlong,
-    key: JString,
-    lookup_id: jni::sys::jlong,
-) -> jstring {
-    Java_com_andsi_airlyrics_lyrics_providers_SpicyLyricsNative_fetchLyricsForSearchJson(
-        env,
-        this,
-        title,
-        artist,
-        album,
-        duration_ms,
-        key,
-        lookup_id,
-        0,
-    )
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_SpicyLyricsNative_fetchLyricsForSearchJson(
-    mut env: JNIEnv,
-    _this: JObject,
-    title: JString,
-    artist: JString,
-    album: JString,
-    duration_ms: jni::sys::jlong,
-    key: JString,
-    lookup_id: jni::sys::jlong,
-    international: jni::sys::jboolean,
-) -> jstring {
-    let title = jstring_to_string(&mut env, title);
-    let artist = jstring_to_string(&mut env, artist);
-    let album = jstring_to_string(&mut env, album);
-    let key = jstring_to_string(&mut env, key);
-    let result = std::panic::catch_unwind(|| {
-        spicy::fetch(
-            spicy::LookupRequest {
-                title: &title,
-                artist: &artist,
-                album: &album,
-                duration_ms: duration_ms.max(0) as u64,
-                spotify_id: None,
-            },
-            &key,
-            lookup_id,
-            international != 0,
-        )
-    })
-    .unwrap_or_else(|_| serde_json::json!({"ok":false,"error_type":"NativeError","error":"Spicy lookup failed"}));
-    env.new_string(result.to_string())
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_SpicyLyricsNative_fetchLyricsBySpotifyIdJson(
-    mut env: JNIEnv,
-    _this: JObject,
-    spotify_id: JString,
-    title: JString,
-    artist: JString,
-    album: JString,
-    duration_ms: jni::sys::jlong,
-    key: JString,
-    lookup_id: jni::sys::jlong,
-) -> jstring {
-    let spotify_id = jstring_to_string(&mut env, spotify_id);
-    let title = jstring_to_string(&mut env, title);
-    let artist = jstring_to_string(&mut env, artist);
-    let album = jstring_to_string(&mut env, album);
-    let key = jstring_to_string(&mut env, key);
-    let result = std::panic::catch_unwind(|| {
-        spicy::fetch(
-            spicy::LookupRequest {
-                title: &title,
-                artist: &artist,
-                album: &album,
-                duration_ms: duration_ms.max(0) as u64,
-                spotify_id: Some(&spotify_id),
-            },
-            &key,
-            lookup_id,
-            false,
-        )
-    })
-    .unwrap_or_else(|_| serde_json::json!({"ok":false,"error_type":"NativeError","error":"Spicy lookup failed"}));
-    env.new_string(result.to_string())
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_AppleLyricsNative_requestManualJson(
-    mut env: JNIEnv,
-    _this: JObject,
-    request: JString,
-    user: JString,
-    developer: JString,
-    storefront: JString,
-    lookup_id: jni::sys::jlong,
-) -> jstring {
-    let request = jstring_to_string(&mut env, request);
-    let user = jstring_to_string(&mut env, user);
-    let developer = jstring_to_string(&mut env, developer);
-    let storefront = jstring_to_string(&mut env, storefront);
-    let result = std::panic::catch_unwind(|| {
-        apple::manual(&request, &user, &developer, &storefront, lookup_id)
-    })
-    .unwrap_or_else(|_| serde_json::json!({"ok":false,"error_type":"NativeError"}));
-    env.new_string(result.to_string())
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_AppleLyricsNative_fetchLyricsJson(
-    mut env: JNIEnv,
-    _this: JObject,
-    title: JString,
-    artist: JString,
-    album: JString,
-    duration_ms: jni::sys::jlong,
-    media_user_token: JString,
-    developer_token: JString,
-    storefront: JString,
-    lookup_id: jni::sys::jlong,
-) -> jstring {
-    let title = jstring_to_string(&mut env, title);
-    let artist = jstring_to_string(&mut env, artist);
-    let album = jstring_to_string(&mut env, album);
-    let media_user_token = jstring_to_string(&mut env, media_user_token);
-    let developer_token = jstring_to_string(&mut env, developer_token);
-    let storefront = jstring_to_string(&mut env, storefront);
-    let result = std::panic::catch_unwind(|| {
-        apple::fetch(
-            &title,
-            &artist,
-            &album,
-            duration_ms.max(0) as u64,
-            &media_user_token,
-            &developer_token,
-            &storefront,
-            lookup_id,
-        )
-    })
-    .unwrap_or_else(|_| serde_json::json!({"ok":false,"source":"apple","error_type":"NativeError","error":"Apple lookup failed"}));
-    env.new_string(result.to_string())
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
-}
-
-#[no_mangle]
 pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_NeteaseLyricsNative_fetchBestLyricsJson(
     env: JNIEnv,
     this: JObject,
@@ -333,59 +172,6 @@ pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_NeteaseLyricsNa
     lookup_id: jni::sys::jlong,
 ) -> jstring {
     fetch_netease_lyrics_json(env, this, title, artist, album, duration_ms, lookup_id)
-}
-
-#[no_mangle]
-pub extern "system" fn Java_com_andsi_airlyrics_lyrics_providers_MusixmatchLyricsNative_fetchBestLyricsJson(
-    mut env: JNIEnv,
-    _this: JObject,
-    title: JString,
-    artist: JString,
-    album: JString,
-    duration_ms: jni::sys::jlong,
-    translation_language: JString,
-    lookup_id: jni::sys::jlong,
-    want_words: jni::sys::jboolean,
-) -> jstring {
-    let title = jstring_to_string(&mut env, title);
-    let artist = jstring_to_string(&mut env, artist);
-    let album = jstring_to_string(&mut env, album);
-    let translation_language = jstring_to_string(&mut env, translation_language);
-    let duration_ms = if duration_ms > 0 {
-        Some(duration_ms as u64)
-    } else {
-        None
-    };
-
-    discovery::ensure_registered(&title, &artist, duration_ms, lookup_id);
-
-    let result = std::panic::catch_unwind(|| {
-        musixmatch::fetch_best_lyrics(
-            &title,
-            &artist,
-            &album,
-            duration_ms,
-            &translation_language,
-            lookup_id,
-            want_words != 0,
-        )
-    })
-    .unwrap_or_else(|_| Err("native panic while fetching musixmatch lyrics".to_string()));
-
-    let json = match result {
-        Ok(value) => serde_json::to_string(&value).unwrap_or_else(|_| {
-            fallback_error(
-                "musixmatch-rust",
-                "SerializeError",
-                "failed to serialize native result",
-            )
-        }),
-        Err(err) => fallback_error("musixmatch-rust", classify_error(&err), &err),
-    };
-
-    env.new_string(json)
-        .map(|s| s.into_raw())
-        .unwrap_or(std::ptr::null_mut())
 }
 
 #[no_mangle]
@@ -1698,7 +1484,3 @@ mod netease_tests {
 
 #[cfg(test)]
 mod test_http;
-
-pub fn audit_apple_ttml(ttml: &str) -> (serde_json::Value, serde_json::Value) {
-    apple::parse_native(ttml)
-}

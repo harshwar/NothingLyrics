@@ -133,11 +133,10 @@ fn error_response(request: &str, error: &str) -> Value {
         json!({"ok":false,"error_type":kind})
     }
 }
-fn execute(raw: &str, key: &str, lookup: i64) -> Result<Value, String> {
+fn execute(raw: &str, _key: &str, lookup: i64) -> Result<Value, String> {
     let request: Request = serde_json::from_str(raw).map_err(|_| "ParseError")?;
     match request.operation.as_str() {
         "search" | "fetch" | "word_catalog" | "word_options" | "word_download" => {}
-        "lookup" if request.provider == "unison" => {}
         _ => return Err("ParseError".into()),
     }
     let _guard = begin_lookup_cancellation(lookup)?;
@@ -165,9 +164,6 @@ fn execute(raw: &str, key: &str, lookup: i64) -> Result<Value, String> {
                     }
                     match request.provider.as_str() {
                         "netease" => netease(&request, lookup).await,
-                        "musixmatch" => crate::musixmatch::manual(&request, lookup).await,
-                        "spicy" => crate::spicy::manual(&request, key).await,
-                        "unison" => crate::unison::request(&request).await,
                         _ => Err("ParseError".into()),
                     }
                 })
