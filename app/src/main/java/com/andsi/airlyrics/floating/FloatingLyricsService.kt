@@ -7,6 +7,7 @@ import android.app.Application
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.Color
@@ -94,9 +95,28 @@ open class FloatingLyricsService : Service() {
         glowStyleProvider = { renderedStyle?.glow ?: FloatingLyricsStyleStore.getGlowStyle(this) },
         hideUnsungWordsProvider = { LyricsSettingsStore.hideUnsungWords(this) },
         interludeSettingsProvider = { LyricsSettingsStore.getInterludeSettings(this) },
+        animationSpecProvider = {
+            val prefs = getSharedPreferences("overlay_layout_prefs", Context.MODE_PRIVATE)
+            val presetName = prefs.getString(
+                "anim_preset",
+                prefs.getString("overlay_animation_preset", OverlayPreset.SOFT.name)
+            )
+            val preset = OverlayPreset.entries.firstOrNull { it.name == presetName } ?: OverlayPreset.SOFT
+            OverlayAnimationSpec.fromPreset(preset)
+        },
         romanizationSettingsProvider = { RomanizationSettingsStore.getSettings(this) },
         mediaMetaProvider = { currentMedia.displayText },
     )
+    private val overlayLayoutPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "anim_preset" || key == "overlay_animation_preset" || key == "is_vertical" ||
+            key == "is_vertical_strip" || key == "strip_edge" || key == "panel_mode"
+        ) {
+            syncHandler.post {
+                if (::windowController.isInitialized) windowController.applyStyle()
+                renderer.refresh(preserveTextAnimation = false)
+            }
+        }
+    }
     internal val syncHandler = Handler(Looper.getMainLooper())
     internal val lyricsLookupRunner: LyricsLookupRunner by lazy(LazyThreadSafetyMode.NONE) {
         createLyricsLookupRunner()
@@ -266,6 +286,8 @@ open class FloatingLyricsService : Service() {
         startForeground(FloatingServiceNotification.NOTIFICATION_ID, FloatingServiceNotification.create(this, currentQuickControlState()))
         registerMediaReceiver()
         registerLyricsChangedReceiver()
+        getSharedPreferences("overlay_layout_prefs", Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(overlayLayoutPrefsListener)
         application?.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
         if (Build.VERSION.SDK_INT >= 31) {
             val audioManager = getSystemService(AudioManager::class.java)
@@ -343,6 +365,10 @@ open class FloatingLyricsService : Service() {
         }
         stylePreviewObservation?.close()
         stylePreviewObservation = null
+        runCatching {
+            getSharedPreferences("overlay_layout_prefs", Context.MODE_PRIVATE)
+                .unregisterOnSharedPreferenceChangeListener(overlayLayoutPrefsListener)
+        }
         manualSearchObservation?.close()
         manualSearchObservation = null
         if (feedbackDelegate.isInitialized()) feedback.dismiss()

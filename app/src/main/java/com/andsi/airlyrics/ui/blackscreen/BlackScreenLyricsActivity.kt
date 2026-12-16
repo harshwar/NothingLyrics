@@ -3,6 +3,7 @@ package com.andsi.airlyrics.ui.blackscreen
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
 import android.hardware.Sensor
@@ -12,6 +13,7 @@ import android.hardware.SensorManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -23,6 +25,12 @@ import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.widget.TextViewCompat
+import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
+import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
+import com.andsi.airlyrics.lyrics.romanization.RomanizationScript
+import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
+import com.andsi.airlyrics.ui.theme.NothingTypography
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,6 +67,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         if (intent.getBooleanExtra(EXTRA_SHOW_OVER_LOCK, false)) {
             setShowWhenLocked(true)
         }
@@ -78,32 +87,36 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         contentGroup = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            val pad = (32 * resources.displayMetrics.density).toInt()
+            val pad = (24 * resources.displayMetrics.density).toInt()
             setPadding(pad, pad, pad, pad)
         }
 
         metaView = TextView(this).apply {
-            text = intent.getStringExtra(EXTRA_META).orEmpty()
-            setTextColor(secondaryColor)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+            visibility = View.GONE
         }
+        val initialLine = formatBlackScreenLyric(
+            intent.getStringExtra(EXTRA_CURRENT_LINE).orEmpty().ifBlank { "No active lyrics" }
+        )
         currentLineView = TextView(this).apply {
-            text = intent.getStringExtra(EXTRA_CURRENT_LINE).orEmpty().ifBlank { "No active lyrics" }
+            text = initialLine
             setTextColor(textColor)
-            textSize = 24f
-            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            typeface = Typeface.create(NothingTypography.geistSans(this@BlackScreenLyricsActivity), Typeface.BOLD)
             gravity = Gravity.CENTER
-            setPadding(0, (20 * resources.displayMetrics.density).toInt(), 0, (12 * resources.displayMetrics.density).toInt())
+            maxLines = 8
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.MATCH_PARENT
+            )
+            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this,
+                28,
+                96,
+                2,
+                TypedValue.COMPLEX_UNIT_SP
+            )
         }
         nextLineView = TextView(this).apply {
-            text = intent.getStringExtra(EXTRA_NEXT_LINE).orEmpty()
-            setTextColor(secondaryColor)
-            textSize = 16f
-            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-            gravity = Gravity.CENTER
-            visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+            visibility = View.GONE
         }
 
         contentGroup.addView(metaView)
@@ -121,7 +134,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             setBackgroundColor(Color.BLACK)
             addView(contentGroup, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
                 Gravity.CENTER
             ))
             setOnTouchListener { _, event ->
@@ -143,16 +156,24 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         busJob = activityScope.launch {
             BlackScreenLyricsBus.state.collectLatest { state ->
                 if (state.currentLine.isNotBlank()) {
-                    currentLineView.text = state.currentLine
-                    nextLineView.text = state.nextLine
-                    nextLineView.visibility = if (state.nextLine.isBlank()) View.GONE else View.VISIBLE
-                    if (state.meta.isNotBlank()) {
-                        metaView.text = state.meta
-                        metaView.visibility = View.VISIBLE
-                    }
+                    currentLineView.text = formatBlackScreenLyric(state.currentLine)
+                    metaView.visibility = View.GONE
+                    nextLineView.visibility = View.GONE
                 }
             }
         }
+    }
+
+    private fun formatBlackScreenLyric(raw: String): String {
+        val firstLine = raw.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        if (firstLine.isBlank()) return raw
+        val script = RomanizationEngine.detectScript(firstLine)
+        if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) {
+            return firstLine
+        }
+        val indicStyle = RomanizationSettingsStore.getIndicStyle(this)
+        val rom = RomanizationEngine.romanize(firstLine, RomanizationOptions(indicStyle = indicStyle)).text
+        return rom.ifBlank { firstLine }
     }
 
     override fun onPause() {

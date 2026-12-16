@@ -846,8 +846,7 @@ internal class FloatingLyricsRenderer(
             return
         }
 
-        val mode = switchAnimationModeProvider()
-        if (isWordByWordTick || lastRenderedText == null) {
+        if (lastRenderedText == null) {
             setTextImmediately(text)
             return
         }
@@ -860,10 +859,10 @@ internal class FloatingLyricsRenderer(
             }.getOrDefault(false)
         val spec = if (reducedMotion) OverlayAnimationSpec.fromPreset(OverlayPreset.MINIMAL) else rawSpec
 
-        when {
-            mode == LyricsSwitchAnimationMode.NONE || spec.lineStyle == LineChangeStyle.NONE -> setTextImmediately(text)
-            mode == LyricsSwitchAnimationMode.SPICY -> setTextImmediately(text)
-            else -> animateTextWithSpec(text, textKey, spec)
+        if (spec.lineStyle == LineChangeStyle.NONE) {
+            setTextImmediately(text)
+        } else {
+            animateTextWithSpec(text, textKey, spec)
         }
     }
 
@@ -946,6 +945,30 @@ internal class FloatingLyricsRenderer(
         val density = view.resources.displayMetrics.density
         val travelPx = spec.travelDp * density * spec.motionIntensity
         val interpolator = spec.interpolator()
+        val strip = verticalStripProvider()
+        if (strip != null && strip.visibility == android.view.View.VISIBLE) {
+            strip.animate().cancel()
+            strip.alpha = if (spec.lineStyle == LineChangeStyle.STEPPED_LED) 0.25f else 0f
+            when (spec.lineStyle) {
+                LineChangeStyle.SCALE_FOCUS, LineChangeStyle.SPRING_POP -> {
+                    val startScale = spec.neighbourScale.coerceIn(0.7f, 1f)
+                    strip.scaleX = startScale
+                    strip.scaleY = startScale
+                    strip.animate().scaleX(1f).scaleY(1f).setDuration(durationMs).setInterpolator(interpolator).start()
+                }
+                LineChangeStyle.SLIDE, LineChangeStyle.SLIDE_AND_FADE, LineChangeStyle.SCROLL_STACK,
+                LineChangeStyle.PER_WORD_RISE, LineChangeStyle.PER_CHARACTER_RISE, LineChangeStyle.TYPEWRITER -> {
+                    if (travelPx > 0f) {
+                        val dir = if (strip.edge == StripEdge.RIGHT) 1f else -1f
+                        strip.translationX = travelPx * dir
+                        strip.animate().translationX(0f).setDuration(durationMs).setInterpolator(interpolator).start()
+                    }
+                }
+                else -> Unit
+            }
+            strip.animate().alpha(1f).setDuration(durationMs).setInterpolator(interpolator).start()
+            return
+        }
 
         setTextAnimationAlpha(view, 0f)
         when (spec.lineStyle) {

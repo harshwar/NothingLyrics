@@ -1,6 +1,10 @@
 package com.andsi.airlyrics.floating
 
 import android.content.ComponentName
+import android.graphics.Bitmap
+import android.media.MediaMetadata
+import android.media.session.MediaSessionManager
+import android.net.Uri
 import android.service.notification.NotificationListenerService
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.SongIdentity
@@ -11,6 +15,8 @@ import com.andsi.airlyrics.media.model.CurrentMediaInfo
 import com.andsi.airlyrics.media.toSongIdentity
 import com.andsi.airlyrics.settings.store.LyricsOffsetStore
 import com.andsi.airlyrics.settings.store.QuickFloatingStore
+import com.andsi.airlyrics.settings.store.ThemeSettingsStore
+import com.andsi.airlyrics.ui.theme.ColourEngineController
 
 internal fun FloatingLyricsService.shouldObserveSelectedMedia(): Boolean {
     return isWindowControllerReady() &&
@@ -65,6 +71,7 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
     }
     currentMedia = media
     playbackClock.update(media.positionMs, media.isPlaying)
+    updateColourEngineForMedia(media)
 
     syncHandler.removeCallbacks(mediaRestoreRunnable)
     mediaRestoreAttempt = 0
@@ -169,6 +176,13 @@ internal fun FloatingLyricsService.handleMediaSourceLost(sourcePackage: String) 
         isPlaying = false,
         positionMs = playbackClock.pause()
     )
+    ColourEngineController.onMediaUpdated(
+        context = this,
+        trackKey = null,
+        bitmap = null,
+        uri = null,
+        isDark = ThemeSettingsStore.isDark(this)
+    )
     renderer.refresh()
     reevaluateAutoHide()
 }
@@ -183,6 +197,13 @@ internal fun FloatingLyricsService.syncSelectedMediaSource() {
     currentMedia = CurrentMediaInfo.Empty
     playbackClock.reset()
     renderer.setLyricsOffset(0L)
+    ColourEngineController.onMediaUpdated(
+        context = this,
+        trackKey = null,
+        bitmap = null,
+        uri = null,
+        isDark = ThemeSettingsStore.isDark(this)
+    )
 
     clearLyricsState {
         getString(
@@ -200,6 +221,34 @@ internal fun FloatingLyricsService.syncSelectedMediaSource() {
     ) {
         scheduleCurrentMediaRestore()
     }
+}
+
+private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMediaInfo) {
+    val (bitmap, uri) = readMediaArtwork(media.sourcePackage)
+    val trackKey = "${media.sourcePackage}\u0000${media.title}\u0000${media.artist}"
+    ColourEngineController.onMediaUpdated(
+        context = this,
+        trackKey = trackKey,
+        bitmap = bitmap,
+        uri = uri,
+        isDark = ThemeSettingsStore.isDark(this)
+    )
+}
+
+private fun FloatingLyricsService.readMediaArtwork(packageName: String): Pair<Bitmap?, Uri?> {
+    val manager = getSystemService(MediaSessionManager::class.java) ?: return null to null
+    val component = ComponentName(this, MediaNotificationListenerService::class.java)
+    val controller = runCatching { manager.getActiveSessions(component) }
+        .getOrNull()
+        ?.firstOrNull { it.packageName == packageName }
+        ?: return null to null
+    val metadata = controller.metadata ?: return null to null
+    val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+        ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+    val uriString = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+        ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
+    val uri = uriString?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
+    return bitmap to uri
 }
 
 private fun FloatingLyricsService.shouldAcceptMediaUpdate(sourcePackage: String): Boolean {

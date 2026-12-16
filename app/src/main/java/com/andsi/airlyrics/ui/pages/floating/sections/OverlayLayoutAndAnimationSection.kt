@@ -7,6 +7,9 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.andsi.airlyrics.floating.OverlayPreset
+import com.andsi.airlyrics.lyrics.romanization.IndicStyle
+import com.andsi.airlyrics.settings.store.RomanizationDisplayMode
+import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
 import com.andsi.airlyrics.ui.components.card
 import com.andsi.airlyrics.ui.components.label
 import com.andsi.airlyrics.ui.components.nothingChip
@@ -32,28 +35,35 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
     root.addView(nothingSectionHeader(host, "LAYOUT & MODE"))
     root.addView(card(host) {
         val currentStyle = scope.style()
+        val panelMode = layoutPrefs.getBoolean("panel_mode", currentStyle.backgroundEnabled)
         addView(label(host, "MODE", host.colorTextMuted).apply {
             host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
         })
         addView(nothingSegmentedControl(
             host = host,
             options = listOf("TRANSPARENT", "PANEL"),
-            selectedIndex = if (currentStyle.backgroundEnabled) 1 else 0
+            selectedIndex = if (panelMode) 1 else 0
         ) { idx ->
-            host.applyFloatingBackgroundEnabled(idx == 1)
+            val enabled = idx == 1
+            layoutPrefs.edit().putBoolean("panel_mode", enabled).apply()
+            host.applyFloatingBackgroundEnabled(enabled)
         })
 
         addView(spacer(host, 12))
         addView(label(host, "LAYOUT", host.colorTextMuted).apply {
             host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
         })
-        val isVertical = layoutPrefs.getBoolean("is_vertical_strip", false)
+        val isVertical = layoutPrefs.getBoolean("is_vertical", layoutPrefs.getBoolean("is_vertical_strip", false))
         addView(nothingSegmentedControl(
             host = host,
             options = listOf("HORIZONTAL", "VERTICAL"),
             selectedIndex = if (isVertical) 1 else 0
         ) { idx ->
-            layoutPrefs.edit().putBoolean("is_vertical_strip", idx == 1).apply()
+            val vertical = idx == 1
+            layoutPrefs.edit()
+                .putBoolean("is_vertical", vertical)
+                .putBoolean("is_vertical_strip", vertical)
+                .apply()
             host.applyFloatingStyle(scope.style())
         })
 
@@ -72,10 +82,65 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
         })
     })
 
+    root.addView(nothingSectionHeader(host, "ROMANIZATION"))
+    root.addView(card(host) {
+        val romSettings = RomanizationSettingsStore.getSettings(host)
+        addView(label(host, "DISPLAY MODE", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val modes = listOf(
+            RomanizationDisplayMode.ORIGINAL to "ORIGINAL",
+            RomanizationDisplayMode.ROMANIZED to "ROMANIZED",
+            RomanizationDisplayMode.BOTH to "BOTH",
+            RomanizationDisplayMode.AUTOMATIC to "AUTO"
+        )
+        var selectedMode = romSettings.displayMode
+        val modeChipRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        val modeChips = mutableMapOf<RomanizationDisplayMode, TextView>()
+        modes.forEachIndexed { index, (mode, title) ->
+            val chip = nothingChip(host, title, mode == selectedMode) {
+                selectedMode = mode
+                modeChips.forEach { (m, view) -> view.isSelected = (m == selectedMode) }
+                host.appearance.refresh()
+                RomanizationSettingsStore.setDisplayMode(host, mode)
+                host.applyFloatingStyle(scope.style())
+            }
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (index > 0) marginStart = host.dp(8)
+            }
+            modeChips[mode] = chip
+            modeChipRow.addView(chip, lp)
+        }
+        addView(HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(modeChipRow)
+        })
+
+        addView(spacer(host, 12))
+        addView(label(host, "INDIC STYLE", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val styles = listOf(IndicStyle.CASUAL, IndicStyle.ACADEMIC)
+        addView(nothingSegmentedControl(
+            host = host,
+            options = listOf("CASUAL", "ACADEMIC"),
+            selectedIndex = styles.indexOf(romSettings.indicStyle).coerceAtLeast(0)
+        ) { idx ->
+            RomanizationSettingsStore.setIndicStyle(host, styles[idx])
+            host.applyFloatingStyle(scope.style())
+        })
+    })
+
     root.addView(nothingSectionHeader(host, "ANIMATION PRESET"))
     root.addView(card(host) {
         val presets = OverlayPreset.entries.filter { it != OverlayPreset.CUSTOM }
-        val savedName = layoutPrefs.getString("overlay_animation_preset", OverlayPreset.SOFT.name)
+        val savedName = layoutPrefs.getString(
+            "anim_preset",
+            layoutPrefs.getString("overlay_animation_preset", OverlayPreset.SOFT.name)
+        )
         var selectedPreset = presets.firstOrNull { it.name == savedName } ?: OverlayPreset.SOFT
 
         val chipRow = LinearLayout(host).apply {
@@ -87,7 +152,10 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
                 selectedPreset = preset
                 chips.forEach { (p, view) -> view.isSelected = (p == selectedPreset) }
                 host.appearance.refresh()
-                layoutPrefs.edit().putString("overlay_animation_preset", preset.name).apply()
+                layoutPrefs.edit()
+                    .putString("anim_preset", preset.name)
+                    .putString("overlay_animation_preset", preset.name)
+                    .apply()
                 host.applyFloatingStyle(scope.style())
             }
             val lp = LinearLayout.LayoutParams(

@@ -2,6 +2,7 @@ package com.andsi.airlyrics.floating
 
 import android.app.Dialog
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
@@ -69,14 +70,27 @@ internal class FloatingLyricsWindow(
         private set
     private val layoutPrefs = context.getSharedPreferences("overlay_layout_prefs", Context.MODE_PRIVATE)
     private var isVerticalStrip: Boolean
-        get() = layoutPrefs.getBoolean("is_vertical_strip", false)
-        set(value) { layoutPrefs.edit().putBoolean("is_vertical_strip", value).apply() }
+        get() = layoutPrefs.getBoolean("is_vertical", layoutPrefs.getBoolean("is_vertical_strip", false))
+        set(value) {
+            layoutPrefs.edit()
+                .putBoolean("is_vertical", value)
+                .putBoolean("is_vertical_strip", value)
+                .apply()
+        }
     private var stripEdge: StripEdge
         get() = if (layoutPrefs.getString("strip_edge", "RIGHT") == "LEFT") StripEdge.LEFT else StripEdge.RIGHT
         set(value) { layoutPrefs.edit().putString("strip_edge", value.name).apply() }
     var stripVisibleLines: Int
         get() = layoutPrefs.getInt("strip_visible_lines", 1).coerceIn(1, 3)
         set(value) { layoutPrefs.edit().putInt("strip_visible_lines", value.coerceIn(1, 3)).apply() }
+    private val layoutPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "is_vertical" || key == "is_vertical_strip" || key == "strip_edge" || key == "panel_mode") {
+            lyricsView?.post {
+                applyStyle()
+                scheduleLayout(remap = true, refreshArea = true)
+            }
+        }
+    }
     private var grabHandleWindow: GrabHandleWindow? = null
     private var editToolbarWindow: OverlayEditToolbarWindow? = null
     private var layoutRefreshPosted = false
@@ -261,6 +275,7 @@ internal class FloatingLyricsWindow(
                 windowView.onApplyWindowInsets(insets)
             }
             root.requestApplyInsets()
+            layoutPrefs.registerOnSharedPreferenceChangeListener(layoutPrefsListener)
             ensureGrabHandle()
             updateGrabHandlePosition()
             onVisibilityChanged(true)
@@ -274,6 +289,7 @@ internal class FloatingLyricsWindow(
     fun hide(notifyVisibilityChanged: Boolean = true): Boolean {
         val frame = content
         val view = frame?.lyrics
+        runCatching { layoutPrefs.unregisterOnSharedPreferenceChangeListener(layoutPrefsListener) }
         view?.removeCallbacks(refreshLayout)
         view?.removeCallbacks(refreshDragInsets)
         frame?.removeCallbacks(refreshPreviewStyle)
@@ -502,8 +518,13 @@ internal class FloatingLyricsWindow(
             view.gravity = style.gravity
             view.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
         }
+        val effectivePanelMode = if (layoutPrefs.contains("panel_mode")) {
+            layoutPrefs.getBoolean("panel_mode", style.backgroundEnabled)
+        } else {
+            style.backgroundEnabled
+        }
         val textAlpha = Color.alpha(activeTextColor)
-        if (!style.backgroundEnabled) {
+        if (!effectivePanelMode) {
             val haloRadius = if (style.shadowRadius > 0f) style.shadowRadius else 4f * windowContext.resources.displayMetrics.density
             view.setShadowLayer(haloRadius, 0f, 0f, AirColorUtils.multiplyAlpha(theme.overlayHalo, textAlpha))
         } else {
@@ -519,17 +540,17 @@ internal class FloatingLyricsWindow(
         frame.lyrics.visibility = if (isVerticalStrip) View.GONE else View.VISIBLE
         frame.strip.visibility = if (isVerticalStrip) View.VISIBLE else View.GONE
         frame.strip.edge = stripEdge
-        frame.strip.panelMode = style.backgroundEnabled
+        frame.strip.panelMode = effectivePanelMode
         frame.strip.panelAlpha = style.backgroundAlpha
         frame.strip.textSizeSp = style.textSizeSp
 
         val backgroundPlacementChanged =
-            previous?.backgroundEnabled != style.backgroundEnabled || previousLayout?.isAxisAligned != layout.isAxisAligned
+            previous?.backgroundEnabled != effectivePanelMode || previousLayout?.isAxisAligned != layout.isAxisAligned
         if (force || backgroundPlacementChanged ||
-            (style.backgroundEnabled && (previous?.backgroundColor != style.backgroundColor ||
+            (effectivePanelMode && (previous?.backgroundColor != style.backgroundColor ||
                 previous.backgroundAlpha != style.backgroundAlpha || previousLayout?.cornerRadiusDp != layout.cornerRadiusDp))
         ) {
-            applyBackground(frame)
+            applyBackground(frame, effectivePanelMode)
         }
         if (backgroundPlacementChanged || previous?.backgroundBlurPercent != style.backgroundBlurPercent ||
             previousLayout?.cornerRadiusDp != layout.cornerRadiusDp
@@ -551,11 +572,11 @@ internal class FloatingLyricsWindow(
         frame.lyrics.setPadding(horizontal, vertical, horizontal, vertical)
     }
 
-    private fun applyBackground(frame: OverlayContent) {
+    private fun applyBackground(frame: OverlayContent, panelMode: Boolean = frame.style.backgroundEnabled) {
         val style = frame.style
         val theme = ThemeStateHolder.current()
         val density = windowContext.resources.displayMetrics.density
-        val background = if (style.backgroundEnabled && !isVerticalStrip) {
+        val background = if (panelMode && !isVerticalStrip) {
             GradientDrawable().apply {
                 val radiusDp = if (frame.layout.cornerRadiusDp > 0) frame.layout.cornerRadiusDp else 20
                 cornerRadius = dp(radiusDp).toFloat()
@@ -669,7 +690,7 @@ internal class FloatingLyricsWindow(
 
     private fun measureGeometry(frame: OverlayContent, area: FloatingWindowArea): FloatingWindowGeometry {
         if (isVerticalStrip) {
-            val stripWidth = dp(36 * stripVisibleLines).coerceIn(dp(36), area.width / 2)
+            val stripWidth = dp(52 * stripVisibleLines).coerceIn(dp(48), dp(64 * stripVisibleLines)).coerceAtMost(area.width / 2)
             val stripHeight = (area.height * 0.6f).roundToInt().coerceIn(dp(120), area.height)
             frame.strip.measure(
                 View.MeasureSpec.makeMeasureSpec(stripWidth, View.MeasureSpec.EXACTLY),
