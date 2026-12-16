@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -21,11 +22,15 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.TextViewCompat
+import com.andsi.airlyrics.design.theme.ThemeState
+import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
 import com.andsi.airlyrics.lyrics.romanization.RomanizationScript
@@ -44,16 +49,32 @@ import kotlin.random.Random
  * Independent of the floating overlay and the album-art colour engine.
  */
 class BlackScreenLyricsActivity : Activity(), SensorEventListener {
+    private lateinit var rootView: FrameLayout
     private lateinit var contentGroup: LinearLayout
     private lateinit var currentLineView: TextView
     private lateinit var nextLineView: TextView
     private lateinit var metaView: TextView
+    private lateinit var controlsBar: LinearLayout
+    private lateinit var brightnessSeekBar: SeekBar
+    private lateinit var brightnessLabel: TextView
+    private lateinit var tintToggleChip: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var sensorManager: SensorManager? = null
     private var proximitySensor: Sensor? = null
     private var isPocketCovered = false
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var busJob: Job? = null
+    private var themeJob: Job? = null
+    private var currentBrightness = 0.2f
+    private var albumTintEnabled = false
+    private var baseTextColor = 0xFFE8E8E8.toInt()
+    private val hideControlsRunnable = Runnable {
+        if (::controlsBar.isInitialized) {
+            controlsBar.animate().alpha(0f).setDuration(220L).withEndAction {
+                controlsBar.visibility = View.GONE
+            }.start()
+        }
+    }
 
     private val pixelShiftRunnable = object : Runnable {
         override fun run() {
@@ -72,8 +93,11 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             setShowWhenLocked(true)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val brightness = intent.getFloatExtra(EXTRA_BRIGHTNESS_CAP, 0.15f).coerceIn(0.02f, 0.6f)
-        window.attributes = window.attributes.apply { screenBrightness = brightness }
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val defaultBrightness = intent.getFloatExtra(EXTRA_BRIGHTNESS_CAP, 0.2f).coerceIn(0.02f, 1.0f)
+        currentBrightness = prefs.getFloat(KEY_BRIGHTNESS, defaultBrightness).coerceIn(0.02f, 1.0f)
+        albumTintEnabled = prefs.getBoolean(KEY_ALBUM_TINT, false)
+        applyWindowBrightness(currentBrightness)
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
@@ -81,14 +105,15 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        val textColor = intent.getIntExtra(EXTRA_TEXT_COLOR, 0xFFBFBFBF.toInt())
-        val secondaryColor = 0xFF7A7A7A.toInt()
+        baseTextColor = intent.getIntExtra(EXTRA_TEXT_COLOR, 0xFFE8E8E8.toInt())
+        val density = resources.displayMetrics.density
 
         contentGroup = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            val pad = (24 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, pad)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            val hPad = (32 * density).toInt()
+            val vPad = (24 * density).toInt()
+            setPadding(hPad, vPad, hPad, vPad)
         }
 
         metaView = TextView(this).apply {
@@ -99,9 +124,10 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         )
         currentLineView = TextView(this).apply {
             text = initialLine
-            setTextColor(textColor)
-            typeface = Typeface.create(NothingTypography.geistSans(this@BlackScreenLyricsActivity), Typeface.BOLD)
-            gravity = Gravity.CENTER
+            setTextColor(baseTextColor)
+            typeface = Typeface.create(NothingTypography.geistSans(this@BlackScreenLyricsActivity), 900, false)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
             maxLines = 8
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -123,26 +149,136 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         contentGroup.addView(currentLineView)
         contentGroup.addView(nextLineView)
 
+        brightnessLabel = TextView(this).apply {
+            text = "${(currentBrightness * 100).toInt()}%"
+            setTextColor(0xFFCCCCCC.toInt())
+            textSize = 11f
+            typeface = NothingTypography.spaceMono(this@BlackScreenLyricsActivity)
+            setPadding(0, 0, (10 * density).toInt(), 0)
+        }
+
+        brightnessSeekBar = SeekBar(this).apply {
+            max = 98
+            progress = ((currentBrightness - 0.02f) / 0.98f * 98f).toInt().coerceIn(0, 98)
+            layoutParams = LinearLayout.LayoutParams((160 * density).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val next = (0.02f + (progress / 98f) * 0.98f).coerceIn(0.02f, 1.0f)
+                    updateBrightness(next, save = false)
+                    scheduleControlsAutoHide()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                    handler.removeCallbacks(hideControlsRunnable)
+                }
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    saveBrightness(currentBrightness)
+                    scheduleControlsAutoHide()
+                }
+            })
+        }
+
+        tintToggleChip = TextView(this).apply {
+            textSize = 11f
+            typeface = NothingTypography.spaceMono(this@BlackScreenLyricsActivity)
+            setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
+            setOnClickListener {
+                albumTintEnabled = !albumTintEnabled
+                prefs.edit().putBoolean(KEY_ALBUM_TINT, albumTintEnabled).apply()
+                refreshTintChip()
+                applyBlackScreenTheme(ThemeStateHolder.current())
+                scheduleControlsAutoHide()
+            }
+        }
+        refreshTintChip()
+
+        controlsBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            alpha = 0f
+            val pH = (14 * density).toInt()
+            val pV = (8 * density).toInt()
+            setPadding(pH, pV, pH, pV)
+            background = GradientDrawable().apply {
+                cornerRadius = 24f * density
+                setColor(0xCC141414.toInt())
+                setStroke((1f * density).toInt().coerceAtLeast(1), 0x33FFFFFF)
+            }
+            addView(brightnessLabel)
+            addView(brightnessSeekBar)
+            addView(tintToggleChip, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (10 * density).toInt()
+            })
+        }
+
+        var swipeStartY = 0f
+        var swipeStartBrightness = currentBrightness
+        var swipingBrightness = false
+        val touchSlopPx = (16 * density)
+
         val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                toggleControlsVisibility()
+                return true
+            }
             override fun onDoubleTap(e: MotionEvent): Boolean {
                 finish()
                 return true
             }
         })
 
-        val root = FrameLayout(this).apply {
+        rootView = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(contentGroup, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
-                Gravity.CENTER
+                Gravity.START or Gravity.CENTER_VERTICAL
             ))
-            setOnTouchListener { _, event ->
+            addView(controlsBar, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = (20 * density).toInt()
+            })
+            setOnTouchListener { view, event ->
                 gestureDetector.onTouchEvent(event)
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        swipeStartY = event.y
+                        swipeStartBrightness = currentBrightness
+                        swipingBrightness = false
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dy = swipeStartY - event.y
+                        if (!swipingBrightness && kotlin.math.abs(dy) > touchSlopPx) {
+                            swipingBrightness = true
+                            showControls()
+                        }
+                        if (swipingBrightness) {
+                            val heightSpan = (view.height.coerceAtLeast(300) * 0.65f)
+                            val next = (swipeStartBrightness + (dy / heightSpan)).coerceIn(0.02f, 1.0f)
+                            updateBrightness(next, save = false)
+                            scheduleControlsAutoHide()
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (swipingBrightness) {
+                            saveBrightness(currentBrightness)
+                            swipingBrightness = false
+                            scheduleControlsAutoHide()
+                        }
+                    }
+                }
                 true
             }
         }
-        setContentView(root)
+        setContentView(rootView)
+        applyBlackScreenTheme(ThemeStateHolder.current())
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
@@ -162,6 +298,85 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 }
             }
         }
+        themeJob?.cancel()
+        themeJob = activityScope.launch {
+            ThemeStateHolder.state.collectLatest { theme ->
+                applyBlackScreenTheme(theme)
+            }
+        }
+    }
+
+    private fun applyWindowBrightness(brightness: Float) {
+        window.attributes = window.attributes.apply { screenBrightness = brightness }
+    }
+
+    private fun updateBrightness(brightness: Float, save: Boolean) {
+        currentBrightness = brightness.coerceIn(0.02f, 1.0f)
+        applyWindowBrightness(currentBrightness)
+        if (::brightnessLabel.isInitialized) {
+            brightnessLabel.text = "${(currentBrightness * 100).toInt()}%"
+        }
+        if (::brightnessSeekBar.isInitialized) {
+            val targetProgress = ((currentBrightness - 0.02f) / 0.98f * 98f).toInt().coerceIn(0, 98)
+            if (brightnessSeekBar.progress != targetProgress) {
+                brightnessSeekBar.progress = targetProgress
+            }
+        }
+        if (save) saveBrightness(currentBrightness)
+    }
+
+    private fun saveBrightness(brightness: Float) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat(KEY_BRIGHTNESS, brightness)
+            .apply()
+    }
+
+    private fun showControls() {
+        if (!::controlsBar.isInitialized) return
+        controlsBar.animate().cancel()
+        controlsBar.visibility = View.VISIBLE
+        controlsBar.animate().alpha(1f).setDuration(160L).start()
+        scheduleControlsAutoHide()
+    }
+
+    private fun toggleControlsVisibility() {
+        if (!::controlsBar.isInitialized) return
+        if (controlsBar.visibility == View.VISIBLE && controlsBar.alpha > 0.5f) {
+            handler.removeCallbacks(hideControlsRunnable)
+            hideControlsRunnable.run()
+        } else {
+            showControls()
+        }
+    }
+
+    private fun scheduleControlsAutoHide() {
+        handler.removeCallbacks(hideControlsRunnable)
+        handler.postDelayed(hideControlsRunnable, 3000L)
+    }
+
+    private fun refreshTintChip() {
+        if (!::tintToggleChip.isInitialized) return
+        val density = resources.displayMetrics.density
+        tintToggleChip.text = if (albumTintEnabled) "TINT ON" else "TINT OFF"
+        tintToggleChip.setTextColor(if (albumTintEnabled) Color.BLACK else 0xFFCCCCCC.toInt())
+        tintToggleChip.background = GradientDrawable().apply {
+            cornerRadius = 14f * density
+            setColor(if (albumTintEnabled) Color.WHITE else 0x26FFFFFF)
+        }
+    }
+
+    private fun applyBlackScreenTheme(theme: ThemeState) {
+        if (!::rootView.isInitialized || !::currentLineView.isInitialized) return
+        if (albumTintEnabled) {
+            val tintedBg = ColorUtils.blendARGB(Color.BLACK, theme.accent, 0.16f)
+            val tintedText = ColorUtils.blendARGB(Color.WHITE, theme.accentText, 0.25f)
+            rootView.setBackgroundColor(tintedBg)
+            currentLineView.setTextColor(tintedText)
+        } else {
+            rootView.setBackgroundColor(Color.BLACK)
+            currentLineView.setTextColor(baseTextColor)
+        }
     }
 
     private fun formatBlackScreenLyric(raw: String): String {
@@ -180,6 +395,9 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         super.onPause()
         busJob?.cancel()
         busJob = null
+        themeJob?.cancel()
+        themeJob = null
+        handler.removeCallbacks(hideControlsRunnable)
         sensorManager?.unregisterListener(this)
         handler.removeCallbacks(pixelShiftRunnable)
     }
@@ -198,6 +416,9 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     companion object {
+        private const val PREFS_NAME = "black_screen_prefs"
+        private const val KEY_BRIGHTNESS = "brightness"
+        private const val KEY_ALBUM_TINT = "album_tint_enabled"
         const val EXTRA_CURRENT_LINE = "current_line"
         const val EXTRA_NEXT_LINE = "next_line"
         const val EXTRA_META = "meta"
