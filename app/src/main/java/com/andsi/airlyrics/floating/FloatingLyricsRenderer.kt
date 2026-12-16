@@ -252,6 +252,12 @@ internal class FloatingLyricsRenderer(
 
     private fun publishBlackScreenLyrics() {
         val positionMs = getEstimatedPositionMs()
+        val interlude = interludeAtPosition(positionMs)
+        if (interlude != null && positionMs >= interlude.countdownStartMs) {
+            val next = interludeNeighborText(interlude.nextLine.index, interlude.wordOnly)
+            BlackScreenLyricsBus.update(INTERLUDE_DOTS, next, mediaMetaProvider())
+            return
+        }
         val idx = LrcParser.findCurrentIndex(currentPlainLines, positionMs)
         if (idx != null && idx in currentPlainLines.indices) {
             val current = applyRomanizationPlain(currentPlainLines[idx].text.trim())
@@ -407,14 +413,23 @@ internal class FloatingLyricsRenderer(
             val next = interludeNeighborText(interlude.nextLine.index, interlude.wordOnly)
             if (next.isNotBlank()) text.append('\n').append(next)
         }
-        setTextImmediately(text)
+        if (force) {
+            setTextImmediately(text)
+        } else {
+            val spec = animationSpecProvider()
+            if (spec.lineStyle == LineChangeStyle.NONE) {
+                setTextImmediately(text)
+            } else {
+                animateTextWithSpec(text, text.toString(), spec)
+            }
+        }
         displayedInterlude = interlude
         return true
     }
 
     private fun interludeNeighborText(index: Int, wordOnly: Boolean): String {
         val contentMode = contentModeProvider()
-        return if (wordOnly) {
+        val raw = if (wordOnly) {
             if (contentMode == LyricsContentDisplayMode.TRANSLATION_ONLY) ""
             else wordByWordOriginalText(currentWordByWordLines[index])
         } else {
@@ -427,6 +442,7 @@ internal class FloatingLyricsRenderer(
                 noTranslationText = ""
             )
         }
+        return applyRomanizationPlain(raw)
     }
 
     private fun hasRenderableLyrics(): Boolean {

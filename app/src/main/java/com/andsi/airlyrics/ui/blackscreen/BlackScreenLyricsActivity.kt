@@ -1,5 +1,6 @@
 package com.andsi.airlyrics.ui.blackscreen
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -20,6 +21,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -68,6 +71,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private var currentBrightness = 0.2f
     private var albumTintEnabled = false
     private var baseTextColor = 0xFFE8E8E8.toInt()
+    private var gapPulseAnimator: ValueAnimator? = null
+    private var lastDisplayedLyric: String = ""
     private val hideControlsRunnable = Runnable {
         if (::controlsBar.isInitialized) {
             controlsBar.animate().alpha(0f).setDuration(220L).withEndAction {
@@ -292,7 +297,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         busJob = activityScope.launch {
             BlackScreenLyricsBus.state.collectLatest { state ->
                 if (state.currentLine.isNotBlank()) {
-                    currentLineView.text = formatBlackScreenLyric(state.currentLine)
+                    val formatted = formatBlackScreenLyric(state.currentLine)
+                    updateBlackScreenLine(formatted)
                     metaView.visibility = View.GONE
                     nextLineView.visibility = View.GONE
                 }
@@ -304,6 +310,55 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 applyBlackScreenTheme(theme)
             }
         }
+    }
+
+    private fun updateBlackScreenLine(formatted: String) {
+        if (!::currentLineView.isInitialized) return
+        if (formatted == lastDisplayedLyric) return
+        lastDisplayedLyric = formatted
+
+        stopGapPulse()
+        currentLineView.animate().cancel()
+        currentLineView.text = formatted
+
+        if (formatted == "•••") {
+            startGapPulse()
+        } else {
+            val density = resources.displayMetrics.density
+            currentLineView.alpha = 0.15f
+            currentLineView.translationY = 10f * density
+            currentLineView.scaleX = 1f
+            currentLineView.scaleY = 1f
+            currentLineView.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(220L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+    }
+
+    private fun startGapPulse() {
+        stopGapPulse()
+        gapPulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1100L
+            repeatMode = ValueAnimator.REVERSE
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { anim ->
+                val t = anim.animatedValue as Float
+                currentLineView.alpha = 0.32f + (0.63f * t)
+                val s = 0.96f + (0.05f * t)
+                currentLineView.scaleX = s
+                currentLineView.scaleY = s
+            }
+            start()
+        }
+    }
+
+    private fun stopGapPulse() {
+        gapPulseAnimator?.cancel()
+        gapPulseAnimator = null
     }
 
     private fun applyWindowBrightness(brightness: Float) {
@@ -397,6 +452,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         busJob = null
         themeJob?.cancel()
         themeJob = null
+        stopGapPulse()
         handler.removeCallbacks(hideControlsRunnable)
         sensorManager?.unregisterListener(this)
         handler.removeCallbacks(pixelShiftRunnable)
