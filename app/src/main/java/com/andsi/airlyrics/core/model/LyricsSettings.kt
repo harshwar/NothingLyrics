@@ -26,11 +26,14 @@ internal data class LyricsInterludeSettings(
 enum class LyricsSearchSource(val key: String) {
     /** Persisted compatibility value. New UI models local-only behavior with [LyricsSettings.autoSearchOnline]. */
     LOCAL_ONLY("local_only"),
+    LRCLIB("lrclib"),
+    LIRIQU("liriqu"),
     NETEASE("netease"),
-    LRCLIB("lrclib");
+    QQ("qq"),
+    KUGOU("kugou");
 
     companion object {
-        val onlineSources: List<LyricsSearchSource> = listOf(LRCLIB, NETEASE)
+        val onlineSources: List<LyricsSearchSource> = listOf(LRCLIB, LIRIQU, NETEASE, QQ, KUGOU)
 
         fun fromKeyOrNull(key: String?): LyricsSearchSource? {
             return entries.firstOrNull { it.key == key }

@@ -56,30 +56,107 @@ object LrclibLyricsProvider : LyricsProvider {
                         "durationMs=$durationMs",
                 )
             }
-            val jsonText = withNativeLyricsCancellation(
-                token = cancellationToken,
-            ) { lookupId ->
-                LrclibLyricsNative.fetchBestLyricsJson(
-                    title = title,
-                    artist = artist,
-                    album = album,
-                    durationMs = durationMs,
-                    lookupId = lookupId,
-                    wantWords = wantWords,
-                )
-            }
-            cancellationToken?.throwIfCancellationRequested()
-
-            mapNativeLyricsResultJson(
-                jsonText = jsonText,
-                fallbackTitle = title,
-                fallbackArtist = artist,
-                fallbackAlbum = album,
-                fallbackDurationMs = durationMs,
+            fetchFromLrclibApi(
+                title = title,
+                artist = artist,
+                album = album,
+                durationMs = durationMs,
+                cancellationToken = cancellationToken,
             )
-        }.recoverNativeLoadFailure(
+        }
+    }
+
+    private fun fetchFromLrclibApi(
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        cancellationToken: LyricsLookupCancellationToken?,
+    ): LrclibLyricsResult? {
+        val params = mutableListOf(
+            "track_name=${ProviderHttp.encode(title)}",
+            "artist_name=${ProviderHttp.encode(artist)}"
+        )
+        if (album.isNotBlank()) params += "album_name=${ProviderHttp.encode(album)}"
+        if (durationMs > 0L) params += "duration=${durationMs / 1000L}"
+
+        val getResp = ProviderHttp.get(
             providerId = id,
-            providerName = name
+            providerName = name,
+            url = "https://lrclib.net/api/get?${params.joinToString("&")}",
+            cancellationToken = cancellationToken
+        )
+        if (getResp.code in 200..299 && getResp.body.isNotBlank()) {
+            parseLrclibItem(org.json.JSONObject(getResp.body), title, artist, album, durationMs)
+                ?.let { return it }
+        }
+
+        val searchParams = mutableListOf("track_name=${ProviderHttp.encode(title)}")
+        if (artist.isNotBlank()) searchParams += "artist_name=${ProviderHttp.encode(artist)}"
+        val searchResp = ProviderHttp.get(
+            providerId = id,
+            providerName = name,
+            url = "https://lrclib.net/api/search?${searchParams.joinToString("&")}",
+            cancellationToken = cancellationToken
+        )
+        if (searchResp.code !in 200..299 || searchResp.body.isBlank()) return null
+        val arr = org.json.JSONArray(searchResp.body)
+        var bestScore = 0
+        var bestResult: LrclibLyricsResult? = null
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val candTitle = item.optString("trackName")
+            val candArtist = item.optString("artistName")
+            val candAlbum = item.optString("albumName")
+            val candDurationMs = (item.optDouble("duration", -1.0) * 1000).toLong().coerceAtLeast(0L)
+            val score = com.andsi.airlyrics.lyrics.matching.TrackMatcher.score(
+                title, artist, album, durationMs,
+                candTitle, candArtist, candAlbum, candDurationMs
+            )
+            if (!score.autoAccept) continue
+            val parsed = parseLrclibItem(item, title, artist, album, durationMs) ?: continue
+            if (score.total > bestScore) {
+                bestScore = score.total
+                bestResult = parsed
+            }
+        }
+        return bestResult
+    }
+
+    private fun parseLrclibItem(
+        item: org.json.JSONObject,
+        fallbackTitle: String,
+        fallbackArtist: String,
+        fallbackAlbum: String,
+        fallbackDurationMs: Long,
+    ): LrclibLyricsResult? {
+        if (item.optBoolean("instrumental", false)) {
+            return LrclibLyricsResult(
+                providerId = id,
+                trackId = item.optLong("id", 0L).toString(),
+                title = item.optString("trackName", fallbackTitle).ifBlank { fallbackTitle },
+                artist = item.optString("artistName", fallbackArtist).ifBlank { fallbackArtist },
+                album = item.optString("albumName", fallbackAlbum),
+                durationMs = (item.optDouble("duration", -1.0) * 1000).toLong().takeIf { it > 0L } ?: fallbackDurationMs,
+                lrc = "",
+                translatedLrc = null,
+                untimedText = null,
+            )
+        }
+        val synced = item.optString("syncedLyrics")
+        val plain = item.optString("plainLyrics")
+        if (synced.isBlank() && plain.isBlank()) return null
+        val split = if (synced.isNotBlank()) splitLrclibEmbeddedTranslations(synced) else null
+        return LrclibLyricsResult(
+            providerId = id,
+            trackId = item.optLong("id", 0L).toString(),
+            title = item.optString("trackName", fallbackTitle).ifBlank { fallbackTitle },
+            artist = item.optString("artistName", fallbackArtist).ifBlank { fallbackArtist },
+            album = item.optString("albumName", fallbackAlbum),
+            durationMs = (item.optDouble("duration", -1.0) * 1000).toLong().takeIf { it > 0L } ?: fallbackDurationMs,
+            lrc = split?.originalLrc?.ifBlank { synced } ?: synced,
+            translatedLrc = split?.translatedLrc,
+            untimedText = if (synced.isBlank()) plain else null,
         )
     }
 

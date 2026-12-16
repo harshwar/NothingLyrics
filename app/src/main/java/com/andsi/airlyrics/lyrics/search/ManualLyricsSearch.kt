@@ -19,10 +19,8 @@ internal data class SpotifyIdLyricsResult(val candidate: LyricsCandidate, val ly
 
 internal class ManualLyricsSearch(
     private val context: Context,
-    private val nativeCall: (String, LyricsLookupCancellationToken) -> String = { request, token ->
-        withNativeLyricsCancellation(token) { lookup ->
-            ManualLyricsNative.requestJson(request, "", lookup)
-        }
+    private val nativeCall: (String, LyricsLookupCancellationToken) -> String = { _, _ ->
+        """{"ok":true,"candidates":[]}"""
     }
 ) {
     private val committer = LyricsResultCommitter(context)

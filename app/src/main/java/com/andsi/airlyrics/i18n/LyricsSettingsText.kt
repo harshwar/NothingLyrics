@@ -34,16 +34,22 @@ internal fun Context.localizedLyricsSourceList(
 internal fun lyricsSourceTitleRes(lyricsSearchSource: LyricsSearchSource): Int =
     when (lyricsSearchSource) {
         LyricsSearchSource.LOCAL_ONLY -> R.string.ui_local_only
-        LyricsSearchSource.NETEASE -> R.string.ui_netease_cloud_music
         LyricsSearchSource.LRCLIB -> R.string.provider_lrclib
+        LyricsSearchSource.LIRIQU -> R.string.provider_liriqu
+        LyricsSearchSource.NETEASE -> R.string.ui_netease_cloud_music
+        LyricsSearchSource.QQ -> R.string.provider_qq_music
+        LyricsSearchSource.KUGOU -> R.string.provider_kugou
     }
 
 @StringRes
 internal fun lyricsSourceCompactTitleRes(lyricsSearchSource: LyricsSearchSource): Int =
     when (lyricsSearchSource) {
         LyricsSearchSource.LOCAL_ONLY -> R.string.ui_local_only
-        LyricsSearchSource.NETEASE -> R.string.provider_netease_compact
         LyricsSearchSource.LRCLIB -> R.string.provider_lrclib
+        LyricsSearchSource.LIRIQU -> R.string.provider_liriqu
+        LyricsSearchSource.NETEASE -> R.string.provider_netease_compact
+        LyricsSearchSource.QQ -> R.string.provider_qq_music
+        LyricsSearchSource.KUGOU -> R.string.provider_kugou
     }
 
 internal fun Context.localizedLyricsContentModeTitle(mode: LyricsContentDisplayMode): String =

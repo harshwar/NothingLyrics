@@ -1,13 +1,15 @@
 package com.andsi.airlyrics.lyrics
 
 import com.andsi.airlyrics.core.model.LyricsSearchMode
-import com.andsi.airlyrics.lyrics.providers.SongAliasNative
 import android.content.Context
 import android.util.Log
 import com.andsi.airlyrics.BuildConfig
+import com.andsi.airlyrics.lyrics.providers.KugouLyricsProvider
+import com.andsi.airlyrics.lyrics.providers.LiriquLyricsProvider
 import com.andsi.airlyrics.lyrics.providers.LocalLyricsProvider
 import com.andsi.airlyrics.lyrics.providers.LrclibLyricsProvider
 import com.andsi.airlyrics.lyrics.providers.NeteaseLyricsProvider
+import com.andsi.airlyrics.lyrics.providers.QqLyricsProvider
 import com.andsi.airlyrics.lyrics.storage.LyricsStorage
 import com.andsi.airlyrics.lyrics.storage.SongAliasStore
 import com.andsi.airlyrics.core.model.SongIdentity
@@ -19,8 +21,11 @@ import kotlin.time.TimeSource
 
 object LyricsRepository {
     private val onlineLyricsProviders = mapOf(
-        LyricsSearchSource.NETEASE to NeteaseLyricsProvider,
         LyricsSearchSource.LRCLIB to LrclibLyricsProvider,
+        LyricsSearchSource.LIRIQU to LiriquLyricsProvider,
+        LyricsSearchSource.NETEASE to NeteaseLyricsProvider,
+        LyricsSearchSource.QQ to QqLyricsProvider,
+        LyricsSearchSource.KUGOU to KugouLyricsProvider,
     )
 
     fun lookupLyricsForPlayback(
@@ -89,12 +94,7 @@ object LyricsRepository {
         }
     }
 
-    private fun registerConfirmedAliases(context: Context, song: SongIdentity) {
-        val alias = runCatching { SongAliasStore.read(context, song) }.getOrNull() ?: return
-        runCatching {
-            SongAliasNative.registerJson(SongAliasStore.toNativeJson(listOf(alias)))
-        }
-    }
+    private fun registerConfirmedAliases(context: Context, song: SongIdentity) = Unit
 }
 
 private val wordLookupStartBudget = 4.seconds
