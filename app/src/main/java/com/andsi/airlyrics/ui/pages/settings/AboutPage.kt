@@ -136,7 +136,7 @@ private fun MainUiHost.aboutLogoHeader(): LinearLayout {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
 
-            addView(aboutVersionEntry(), LinearLayout.LayoutParams(
+            addView(com.andsi.airlyrics.ui.components.statusPill(activity, getAppVersionName(), playing = true), LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {

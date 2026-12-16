@@ -164,7 +164,6 @@ internal class MainGraph(
         viewModel.refreshForegroundState()
         uiHost.applySystemBarsTheme()
         registerBackNavigationCallback()
-        uiHost.bindAppUpdates()
         activity.setContentView(mainViewRenderer.createMainView())
         uiHost.applySystemBarsTheme()
         uiInvalidator.rebuildCurrentPage()

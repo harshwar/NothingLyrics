@@ -34,7 +34,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.launch
 import com.andsi.airlyrics.BuildConfig
 import com.andsi.airlyrics.R
-import com.andsi.airlyrics.app.update.AppUpdateModel
 import com.andsi.airlyrics.app.MainGraph
 import com.andsi.airlyrics.app.platform.AppNightMode
 import com.andsi.airlyrics.app.render.MainActivityViewRefs
@@ -73,7 +72,6 @@ import com.andsi.airlyrics.settings.store.LyricsOffsetStore
 import com.andsi.airlyrics.settings.store.LyricsSettingsStore
 import com.andsi.airlyrics.settings.store.ThemeSettingsStore
 import com.andsi.airlyrics.ui.components.LiveOptionGrid
-import com.andsi.airlyrics.ui.model.AppUpdateUi
 import com.andsi.airlyrics.ui.model.CurrentLyricsUiState
 import com.andsi.airlyrics.ui.model.CurrentMediaUiInfo
 import com.andsi.airlyrics.ui.model.FloatingFocusBubbleHandle
@@ -121,18 +119,6 @@ internal class MainActivityUiHost(
         if (batchLyricsSession.begin(items, delete) && !delete) graph.launchers.selectBatchLyricsFiles()
     }
     override val interactions get() = graph.viewModel.interactions
-    override var appUpdates: AppUpdateUi? = null
-        private set
-
-    fun bindAppUpdates() {
-        // The generated installer flag can differ between build variants.
-        @Suppress("SimplifyBooleanWithConstants")
-        if (!BuildConfig.APP_UPDATE_INSTALLER_ENABLED || (appUpdates != null)) return
-        val model = ViewModelProvider(activity, viewModelFactory {
-            initializer { AppUpdateModel(activity.applicationContext) }
-        })[AppUpdateModel::class.java]
-        appUpdates = model.bind(activity)
-    }
 
     var editorObserverInstalled = false
     var editorChangeCallback: ((LocalLyricsUiChange) -> Unit)? = null

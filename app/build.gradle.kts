@@ -59,11 +59,7 @@ if (spicyClientKey.isNotEmpty() && !Regex("sl_pk_[A-Za-z0-9_-]+").matches(spicyC
 }
 
 val buildX8664 = providers.gradleProperty("airlyrics.buildX86_64").orNull == "true"
-// Keep the updater independent of signing so F-Droid can reproduce the GitHub APK.
-val appUpdateInstallerOverride = providers.gradleProperty("airlyrics.enableAppUpdateInstaller").orNull?.let { it == "true" }
 val appleLyricsAuditEnabled = providers.gradleProperty("airlyrics.enableAppleLyricsAudit").orNull == "true"
-fun appUpdateInstallerEnabled(buildType: String?) =
-    appUpdateInstallerOverride ?: (buildType == "release")
 
 fun releaseSigningStoreFile(path: String) = file(path).takeIf { it.isAbsolute } ?: rootProject.file(path)
 
@@ -99,7 +95,6 @@ android {
 
     defaultConfig {
         applicationId = "com.nothinglyrics.app"
-        buildConfigField("boolean", "APP_UPDATE_INSTALLER_ENABLED", appUpdateInstallerEnabled(null).toString())
         buildConfigField("String", "SPICY_CLIENT_KEY", "\"$spicyClientKey\"")
         minSdk = 26
         //noinspection OldTargetApi
@@ -131,7 +126,6 @@ android {
 
     buildTypes {
         release {
-            buildConfigField("boolean", "APP_UPDATE_INSTALLER_ENABLED", appUpdateInstallerEnabled("release").toString())
             isMinifyEnabled = true
             isShrinkResources = true
             if (hasReleaseSigning) {
@@ -182,7 +176,6 @@ android {
             all { test ->
                 val reportSuffix = when {
                     appleLyricsAuditEnabled -> "-apple-audit"
-                    appUpdateInstallerOverride == true -> "-updater-enabled"
                     else -> null
                 }
                 if (reportSuffix != null) {
@@ -197,14 +190,6 @@ android {
     sourceSets {
         getByName("test") {
             resources.directories.add(rootProject.file("lyrics-core/testdata").path)
-        }
-    }
-}
-
-androidComponents {
-    onVariants { variant ->
-        if (appUpdateInstallerEnabled(variant.buildType)) {
-            variant.sources.manifests.addStaticManifestFile("src/appUpdates/AndroidManifest.xml")
         }
     }
 }
