@@ -90,6 +90,12 @@
 
         </service>
 
+        <activity
+            android:name=".ui.blackscreen.BlackScreenLyricsActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
     </application>
 
 </manifest>

@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="airlyrics_window_background">#FFF9F3</color>
+    <color name="airlyrics_window_background">#FFFFFFFF</color>
+    <color name="nl_bg">#FFFFFFFF</color>
+    <color name="nl_surface1">#FFF5F5F5</color>
+    <color name="nl_surface2">#FFEDEDED</color>
+    <color name="nl_surface3">#FFE0E0E0</color>
+    <color name="nl_outline">#FFD0D0D0</color>
+    <color name="nl_text1">#FF000000</color>
+    <color name="nl_text2">#FF555555</color>
+    <color name="nl_text3">#FF767676</color>
+    <color name="nl_accent">#FFD71921</color>
+    <color name="nl_accent_text">#FFD71921</color>
+    <color name="nl_alert">#FFD71921</color>
 </resources>
