@@ -10,6 +10,8 @@ import androidx.core.app.NotificationCompat
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.design.theme.ThemeAccentPalettes
 import com.andsi.airlyrics.settings.store.ThemeSettingsStore
+import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsActivity
+import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus
 
 internal object FloatingServiceNotification {
     const val NOTIFICATION_ID = 1
@@ -68,7 +70,7 @@ internal object FloatingServiceNotification {
                 builder.addAction(
                     NotificationCompat.Action.Builder(
                         R.drawable.ic_air_open_with,
-                        context.getText(R.string.ui_adjustment_mode),
+                        "Edit overlay",
                         serviceActionIntent(
                             context,
                             FloatingServiceCommand.ToggleAdjustModeFromNotification,
@@ -76,15 +78,31 @@ internal object FloatingServiceNotification {
                         )
                     ).build()
                 )
+                builder.addAction(
+                    NotificationCompat.Action.Builder(
+                        R.drawable.ic_air_visibility,
+                        "Black-screen mode",
+                        blackScreenIntent(context)
+                    ).build()
+                )
             }
 
-            DisplayState.HIDDEN -> builder.addAction(
-                NotificationCompat.Action.Builder(
-                    R.drawable.ic_air_visibility,
-                    context.getText(R.string.ui_show),
-                    serviceActionIntent(context, FloatingServiceCommand.ToggleVisibleFromNotification, 1001)
-                ).build()
-            )
+            DisplayState.HIDDEN -> {
+                builder.addAction(
+                    NotificationCompat.Action.Builder(
+                        R.drawable.ic_air_visibility,
+                        context.getText(R.string.ui_show),
+                        serviceActionIntent(context, FloatingServiceCommand.ToggleVisibleFromNotification, 1001)
+                    ).build()
+                )
+                builder.addAction(
+                    NotificationCompat.Action.Builder(
+                        R.drawable.ic_air_visibility,
+                        "Black-screen mode",
+                        blackScreenIntent(context)
+                    ).build()
+                )
+            }
 
             DisplayState.BLOCKED -> Unit
         }
@@ -103,6 +121,22 @@ internal object FloatingServiceNotification {
 
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(channel)
+    }
+
+    private fun blackScreenIntent(context: Context): PendingIntent {
+        val state = BlackScreenLyricsBus.state.value
+        val intent = BlackScreenLyricsActivity.createIntent(
+            context = context,
+            currentLine = state.currentLine,
+            nextLine = state.nextLine,
+            meta = state.meta
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivity(
+            context,
+            1003,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
     }
 
     private fun serviceActionIntent(

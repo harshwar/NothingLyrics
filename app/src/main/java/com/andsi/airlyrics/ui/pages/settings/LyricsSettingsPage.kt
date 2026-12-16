@@ -11,11 +11,16 @@ import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.LyricsSearchSource
 import com.andsi.airlyrics.i18n.localizedLyricsSourceCompactTitle
 import com.andsi.airlyrics.i18n.localizedLyricsSourceTitle
+import com.andsi.airlyrics.lyrics.romanization.IndicStyle
+import com.andsi.airlyrics.settings.store.RomanizationDisplayMode
+import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
 import com.andsi.airlyrics.ui.components.*
 import com.andsi.airlyrics.ui.layout.ResponsiveColumns
 import com.andsi.airlyrics.ui.layout.ResponsivePage
 import com.andsi.airlyrics.ui.model.LyricsSettingsUiState
 import com.andsi.airlyrics.ui.model.MainUiHost
+import com.andsi.airlyrics.ui.theme.bindAppearance
+import com.andsi.airlyrics.ui.theme.colorTextMuted
 import com.andsi.airlyrics.design.tokens.AirUiTokens
 
 internal fun createLyricsSettingsPage(activity: MainUiHost): View  = with(activity) createLyricsSettingsPage@ {
@@ -53,6 +58,7 @@ internal fun createLyricsSettingsPage(activity: MainUiHost): View  = with(activi
     )
 
     cards.addView(createLyricsSourceOrderCard(activity, settings))
+    cards.addView(createRomanizationSettingsCard(activity))
 
     val directoryLabel = getString(R.string.ui_save_folder)
     val directoryPath = normalText(activity, directoryLabel + settings.lyricsDirectoryPath)
@@ -112,11 +118,66 @@ internal fun createLyricsSettingsPage(activity: MainUiHost): View  = with(activi
         recentLyricsCard.refreshContent()
     }
 
-    listOf("current", "search", "sources", "directory", "recent", "delete").forEachIndexed { index, name ->
+    listOf("current", "search", "sources", "romanization", "directory", "recent", "delete").forEachIndexed { index, name ->
         cards.getChildAt(index).setTag(R.id.interaction_anchor, "lyrics.settings.$name")
     }
     container.addView(cards)
     return ResponsivePage(activity, container, "scroll.SETTINGS.LYRICS")
+}
+
+private fun createRomanizationSettingsCard(activity: MainUiHost): View = with(activity) {
+    val romSettings = RomanizationSettingsStore.getSettings(activity)
+    card(activity) {
+        addView(nothingSectionHeader(activity, "ROMANIZATION").apply {
+            setPadding(0, 0, 0, dp(8))
+        })
+        addView(label(activity, "DISPLAY MODE", colorTextMuted).apply {
+            bindAppearance(this) { it.setTextColor(colorTextMuted) }
+        })
+        val modes = listOf(
+            RomanizationDisplayMode.ORIGINAL to "ORIGINAL",
+            RomanizationDisplayMode.ROMANIZED to "ROMANIZED",
+            RomanizationDisplayMode.BOTH to "BOTH",
+            RomanizationDisplayMode.AUTOMATIC to "AUTO"
+        )
+        var selectedMode = romSettings.displayMode
+        val modeRow = android.widget.HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+            val chips = mutableMapOf<RomanizationDisplayMode, android.widget.TextView>()
+            modes.forEachIndexed { index, (mode, title) ->
+                val chip = nothingChip(activity, title, mode == selectedMode) {
+                    selectedMode = mode
+                    chips.forEach { (m, view) -> view.isSelected = (m == selectedMode) }
+                    appearance.refresh()
+                    RomanizationSettingsStore.setDisplayMode(activity, mode)
+                }
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    if (index > 0) marginStart = dp(8)
+                }
+                chips[mode] = chip
+                row.addView(chip, lp)
+            }
+            addView(row)
+        }
+        addView(modeRow)
+
+        addView(spacer(activity, 12))
+        addView(label(activity, "INDIC STYLE", colorTextMuted).apply {
+            bindAppearance(this) { it.setTextColor(colorTextMuted) }
+        })
+        val styles = listOf(IndicStyle.CASUAL, IndicStyle.ACADEMIC)
+        addView(nothingSegmentedControl(
+            host = activity,
+            options = listOf("CASUAL", "ACADEMIC"),
+            selectedIndex = styles.indexOf(romSettings.indicStyle).coerceAtLeast(0)
+        ) { idx ->
+            RomanizationSettingsStore.setIndicStyle(activity, styles[idx])
+        })
+    }
 }
 
 internal fun createLyricsSourceOrderCard(

@@ -19,7 +19,7 @@ import com.andsi.airlyrics.settings.store.LyricsOffsetStore
 import com.andsi.airlyrics.settings.store.LyricsSettingsStore
 
 internal fun FloatingLyricsService.shouldSyncLyrics(): Boolean {
-    return isWindowControllerReady() && windowController.isVisible
+    return (isWindowControllerReady() && windowController.isVisible) || isBlackScreenLyricsActive
 }
 
 internal fun FloatingLyricsService.startLyricsSync() {

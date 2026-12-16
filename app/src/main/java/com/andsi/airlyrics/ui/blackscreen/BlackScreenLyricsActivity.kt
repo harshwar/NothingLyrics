@@ -23,6 +23,12 @@ import android.widget.TextView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlin.random.Random
 
 /**
@@ -38,6 +44,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private var sensorManager: SensorManager? = null
     private var proximitySensor: Sensor? = null
     private var isPocketCovered = false
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var busJob: Job? = null
 
     private val pixelShiftRunnable = object : Runnable {
         override fun run() {
@@ -131,10 +139,26 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         super.onResume()
         proximitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         handler.postDelayed(pixelShiftRunnable, 45_000L)
+        busJob?.cancel()
+        busJob = activityScope.launch {
+            BlackScreenLyricsBus.state.collectLatest { state ->
+                if (state.currentLine.isNotBlank()) {
+                    currentLineView.text = state.currentLine
+                    nextLineView.text = state.nextLine
+                    nextLineView.visibility = if (state.nextLine.isBlank()) View.GONE else View.VISIBLE
+                    if (state.meta.isNotBlank()) {
+                        metaView.text = state.meta
+                        metaView.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
     }
 
     override fun onPause() {
         super.onPause()
+        busJob?.cancel()
+        busJob = null
         sensorManager?.unregisterListener(this)
         handler.removeCallbacks(pixelShiftRunnable)
     }

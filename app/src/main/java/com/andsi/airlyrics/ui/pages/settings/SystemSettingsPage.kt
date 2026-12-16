@@ -12,11 +12,17 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.widget.SwitchCompat
+import com.andsi.airlyrics.settings.backup.SettingsBackup
+import com.google.android.material.snackbar.Snackbar
 import com.andsi.airlyrics.ui.model.MainUiHost
 import com.andsi.airlyrics.ui.components.*
+import com.andsi.airlyrics.ui.theme.ColourEngineController
 import com.andsi.airlyrics.ui.theme.colorAccentText
 import com.andsi.airlyrics.ui.theme.colorText
+import com.andsi.airlyrics.ui.theme.colorTextMuted
 import com.andsi.airlyrics.ui.theme.applyAirThemeTint
 import com.andsi.airlyrics.design.tokens.AirUiTokens
 
@@ -28,8 +34,64 @@ internal fun createSystemSettingsPage(activity: MainUiHost, animateChildren: Boo
     container.addView(statusPopupsMuteCard(activity))
 
     container.addView(systemPermissionCard())
+    container.addView(backupSettingsCard(activity))
 
     return scroll(activity, container, animateChildren = animateChildren)
+}
+
+private fun backupSettingsCard(activity: MainUiHost): View = with(activity) backupSettingsCard@ {
+    val hostActivity = activity.activity
+    var exportLauncher: ActivityResultLauncher<String>? = null
+    var importLauncher: ActivityResultLauncher<Array<String>>? = null
+
+    val cardView = card(activity) {
+        addView(label(activity, "BACKUP & PRIVACY", colorTextMuted))
+        addView(bigText(activity, "Settings Backup"))
+        addView(normalText(activity, "Export or import settings, overlay layout, and colour preferences as JSON. Lyrics and artwork caches are excluded."))
+        addView(actionButton(activity, "EXPORT SETTINGS") {
+            exportLauncher?.launch("nothing_lyrics_backup.json")
+        })
+        addView(secondaryActionButton(activity, "IMPORT SETTINGS") {
+            importLauncher?.launch(arrayOf("application/json", "text/plain", "*/*"))
+        })
+    }
+
+    cardView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            exportLauncher = hostActivity.activityResultRegistry.register(
+                "nothing_backup_export",
+                ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) {
+                    SettingsBackup.exportToUri(activity, uri)
+                        .onSuccess { Snackbar.make(cardView, "Settings exported", Snackbar.LENGTH_SHORT).show() }
+                        .onFailure { Snackbar.make(cardView, "Export failed: ${it.message}", Snackbar.LENGTH_SHORT).show() }
+                }
+            }
+            importLauncher = hostActivity.activityResultRegistry.register(
+                "nothing_backup_import",
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) {
+                    SettingsBackup.importFromUri(activity, uri)
+                        .onSuccess { count ->
+                            ColourEngineController.reapplyConfig(activity, isDarkTheme(), immediate = false)
+                            Snackbar.make(cardView, "Imported $count settings", Snackbar.LENGTH_SHORT).show()
+                        }
+                        .onFailure { Snackbar.make(cardView, "Import failed: ${it.message}", Snackbar.LENGTH_SHORT).show() }
+                }
+            }
+        }
+
+        override fun onViewDetachedFromWindow(v: View) {
+            exportLauncher?.unregister()
+            exportLauncher = null
+            importLauncher?.unregister()
+            importLauncher = null
+        }
+    })
+
+    return cardView
 }
 
 private fun statusPopupsMuteCard(activity: MainUiHost): View = with(activity) statusPopupsMuteCard@ {

@@ -4,6 +4,9 @@ import com.andsi.airlyrics.core.model.LyricsSearchMode
 import android.content.Context
 import android.util.Log
 import com.andsi.airlyrics.BuildConfig
+import com.andsi.airlyrics.core.prefs.prefs
+import com.andsi.airlyrics.lyrics.matching.MatchVerdict
+import com.andsi.airlyrics.lyrics.matching.TrackMatcher
 import com.andsi.airlyrics.lyrics.providers.KugouLyricsProvider
 import com.andsi.airlyrics.lyrics.providers.LiriquLyricsProvider
 import com.andsi.airlyrics.lyrics.providers.LocalLyricsProvider
@@ -38,9 +41,10 @@ object LyricsRepository {
         cancellationToken: LyricsLookupCancellationToken? = null,
         spotifyTrackId: String? = null,
         onOnlineLookup: (() -> Unit)? = null,
+        bypassNegativeCache: Boolean = false,
     ): Result<LyricsProviderResult?> = lookupLyricsWithProviders(
         context, onlineLyricsProviders, settings, title, artist, album, durationMs,
-        cancellationToken, spotifyTrackId, onOnlineLookup,
+        cancellationToken, spotifyTrackId, onOnlineLookup, bypassNegativeCache,
     )
 
     internal fun lookupLyricsWithProviders(
@@ -54,6 +58,7 @@ object LyricsRepository {
         cancellationToken: LyricsLookupCancellationToken? = null,
         spotifyTrackId: String? = null,
         onOnlineLookup: (() -> Unit)? = null,
+        bypassNegativeCache: Boolean = false,
     ): Result<LyricsProviderResult?> {
         val song = SongIdentity(title, artist, album, durationMs)
         registerConfirmedAliases(context.applicationContext, song)
@@ -86,6 +91,7 @@ object LyricsRepository {
                     cancellationToken = token,
                     spotifyTrackId = spotifyTrackId,
                     onOnlineLookup = onOnlineLookup,
+                    bypassNegativeCache = bypassNegativeCache,
                 ).getOrThrow().let { result ->
                     token.throwIfCancellationRequested()
                     if (!settings.wordByWordLyricsEnabled) result?.copy(wordByWordLines = emptyList()) else result
@@ -94,7 +100,106 @@ object LyricsRepository {
         }
     }
 
+    fun clearNegativeCache(context: Context) {
+        LyricsNegativeCache.clearAll(context)
+    }
+
+    fun clearNegativeCacheEntry(context: Context, title: String, artist: String, durationMs: Long) {
+        LyricsNegativeCache.clearEntry(context, title, artist, durationMs)
+    }
+
     private fun registerConfirmedAliases(context: Context, song: SongIdentity) = Unit
+}
+
+private const val NON_MUSIC_DURATION_MS = 12L * 60L * 1000L
+
+internal object LyricsNegativeCache {
+    private const val PREFS_NAME = "lyrics_negative_cache"
+    private const val TTL_MS = 24L * 60L * 60L * 1000L
+
+    private fun key(title: String, artist: String, durationMs: Long): String {
+        val normTitle = TrackMatcher.normalizeText(title)
+        val normArtist = TrackMatcher.normalizeArtist(artist)
+        val durationSec = (durationMs / 1000L).coerceAtLeast(0L)
+        return "$normTitle|$normArtist|$durationSec"
+    }
+
+    fun isCachedNotFound(
+        context: Context,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val store = prefs(context, PREFS_NAME)
+        val k = key(title, artist, durationMs)
+        val recordedAt = store.getLong(k, -1L)
+        if (recordedAt <= 0L) return false
+        if (nowMs - recordedAt >= TTL_MS) {
+            store.edit { remove(k) }
+            return false
+        }
+        return true
+    }
+
+    fun markNotFound(
+        context: Context,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        prefs(context, PREFS_NAME).setLong(key(title, artist, durationMs), nowMs)
+    }
+
+    fun clearEntry(context: Context, title: String, artist: String, durationMs: Long) {
+        prefs(context, PREFS_NAME).edit { remove(key(title, artist, durationMs)) }
+    }
+
+    fun clearAll(context: Context) {
+        prefs(context, PREFS_NAME).edit { clear() }
+    }
+}
+
+internal object LyricsMetadataGuard {
+    private val AD_TITLE_REGEX = Regex(
+        "^(?:ad|ads|advertisement|commercial|sponsored(?:\\s+message)?|spotify\\s+ad|audio\\s+ad|promo)$",
+        RegexOption.IGNORE_CASE
+    )
+    private val AD_CONTAINS_REGEX = Regex(
+        "\\b(?:advertisement|sponsored\\s+by|paid\\s+promotion)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun isAdvertisement(title: String, artist: String): Boolean {
+        val t = title.trim()
+        val a = artist.trim()
+        if (t.isEmpty()) return true
+        return AD_TITLE_REGEX.matches(t) ||
+            AD_TITLE_REGEX.matches(a) ||
+            AD_CONTAINS_REGEX.containsMatchIn(t) ||
+            AD_CONTAINS_REGEX.containsMatchIn(a)
+    }
+
+    fun isConfidentMatch(
+        title: String,
+        artist: String,
+        album: String,
+        durationMs: Long,
+        result: LyricsProviderResult
+    ): Boolean {
+        val score = TrackMatcher.score(
+            queryTitle = title,
+            queryArtist = artist,
+            queryAlbum = album,
+            queryDurationMs = durationMs,
+            candTitle = result.matchedTitle.ifBlank { title },
+            candArtist = result.matchedArtist.ifBlank { artist },
+            candAlbum = result.matchedAlbum,
+            candDurationMs = result.matchedDurationMs
+        )
+        return score.verdict == MatchVerdict.ACCEPT
+    }
 }
 
 private val wordLookupStartBudget = 4.seconds
@@ -118,6 +223,7 @@ internal class LyricsRepositoryEngine(
         cancellationToken: LyricsLookupCancellationToken? = null,
         spotifyTrackId: String? = null,
         onOnlineLookup: (() -> Unit)? = null,
+        bypassNegativeCache: Boolean = false,
     ): Result<LyricsProviderResult?> {
         val appContext = context.applicationContext
         return runCatching {
@@ -153,6 +259,10 @@ internal class LyricsRepositoryEngine(
                 if (cached?.precision == LyricsPrecision.WORD) return@runCatching cached
             }
             if (!settings.autoSearchOnline) return@runCatching null
+            if (LyricsMetadataGuard.isAdvertisement(title, artist)) return@runCatching null
+            if (!bypassNegativeCache && LyricsNegativeCache.isCachedNotFound(appContext, title, artist, durationMs)) {
+                return@runCatching null
+            }
             cancellationToken?.throwIfCancellationRequested()
             onOnlineLookup?.invoke()
 
@@ -193,10 +303,17 @@ internal class LyricsRepositoryEngine(
                 } ?: throw error
             }
             cancellationToken?.throwIfCancellationRequested()
-            onlineLyricsResult?.let { result ->
-                val committed = commit(result)
-                attachLocalWordByWordLyricsIfAvailable(appContext, committed, title, artist, durationMs, request.wantWords)
+            val guardedOnline = onlineLyricsResult?.takeIf { result ->
+                durationMs <= NON_MUSIC_DURATION_MS ||
+                    LyricsMetadataGuard.isConfidentMatch(title, artist, album, durationMs, result)
             }
+            if (guardedOnline == null) {
+                LyricsNegativeCache.markNotFound(appContext, title, artist, durationMs)
+                return@runCatching null
+            }
+            LyricsNegativeCache.clearEntry(appContext, title, artist, durationMs)
+            val committed = commit(guardedOnline)
+            attachLocalWordByWordLyricsIfAvailable(appContext, committed, title, artist, durationMs, request.wantWords)
         }
     }
 

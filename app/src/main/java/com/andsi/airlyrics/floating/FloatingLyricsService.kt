@@ -40,6 +40,7 @@ import com.andsi.airlyrics.settings.store.AppSettingsStore
 import com.andsi.airlyrics.settings.store.FloatingLyricsStyleStore
 import com.andsi.airlyrics.settings.store.LyricsSettingsStore
 import com.andsi.airlyrics.settings.store.QuickFloatingStore
+import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
 import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,7 +93,9 @@ open class FloatingLyricsService : Service() {
         durationMsProvider = { currentMedia.durationMs },
         glowStyleProvider = { renderedStyle?.glow ?: FloatingLyricsStyleStore.getGlowStyle(this) },
         hideUnsungWordsProvider = { LyricsSettingsStore.hideUnsungWords(this) },
-        interludeSettingsProvider = { LyricsSettingsStore.getInterludeSettings(this) }
+        interludeSettingsProvider = { LyricsSettingsStore.getInterludeSettings(this) },
+        romanizationSettingsProvider = { RomanizationSettingsStore.getSettings(this) },
+        mediaMetaProvider = { currentMedia.displayText },
     )
     internal val syncHandler = Handler(Looper.getMainLooper())
     internal val lyricsLookupRunner: LyricsLookupRunner by lazy(LazyThreadSafetyMode.NONE) {
@@ -155,7 +158,10 @@ open class FloatingLyricsService : Service() {
         override fun onActivityResumed(activity: Activity) {
             if (activity is BlackScreenLyricsActivity && !isBlackScreenLyricsActive) {
                 isBlackScreenLyricsActive = true
-                syncHandler.post { reevaluateAutoHide() }
+                syncHandler.post {
+                    reevaluateAutoHide()
+                    startLyricsSync()
+                }
             }
         }
         override fun onActivityPaused(activity: Activity) {

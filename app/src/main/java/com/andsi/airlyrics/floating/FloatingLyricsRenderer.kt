@@ -9,6 +9,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.AbsoluteSizeSpan
 import com.andsi.airlyrics.core.model.LyricsAttribution
 import com.andsi.airlyrics.core.model.displayText
@@ -22,7 +23,17 @@ import com.andsi.airlyrics.lyrics.display.LineLyricsDisplayFormatter
 import com.andsi.airlyrics.lyrics.display.conversionSegments
 import com.andsi.airlyrics.lyrics.display.mapDisplaySegments
 import com.andsi.airlyrics.lyrics.parser.LrcLine
+import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
+import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
+import com.andsi.airlyrics.lyrics.romanization.RomanizationScript
 import com.andsi.airlyrics.core.text.LyricsDisplayPolicy
+import com.andsi.airlyrics.settings.store.RomanizationDisplayMode
+import com.andsi.airlyrics.settings.store.RomanizationSettings
+import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import com.andsi.airlyrics.lyrics.parser.LrcParser
 import com.andsi.airlyrics.core.model.LyricsContentDisplayMode
 import com.andsi.airlyrics.core.model.LyricsScriptPreference
@@ -58,7 +69,10 @@ internal class FloatingLyricsRenderer(
     private val hideUnsungWordsProvider: () -> Boolean = { false },
     private val interludeSettingsProvider: () -> LyricsInterludeSettings = { LyricsInterludeSettings() },
     private val animationSpecProvider: () -> OverlayAnimationSpec = { OverlayAnimationSpec.fromPreset(OverlayPreset.SOFT) },
+    private val romanizationSettingsProvider: () -> RomanizationSettings = { RomanizationSettings() },
+    private val mediaMetaProvider: () -> String = { "" },
 ) {
+    private val romanizationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var access: LyricsAccess? = null
     private var attribution: LyricsAttribution? = null
 
@@ -208,6 +222,8 @@ internal class FloatingLyricsRenderer(
         }
 
         rebuildInterludes()
+        prewarmRomanization()
+        publishBlackScreenLyrics()
         if (!renderInterlude(force = true)) setTextImmediately(renderAtCurrentPosition())
         return ParsedLyricsAvailability.AVAILABLE
     }
@@ -216,8 +232,93 @@ internal class FloatingLyricsRenderer(
         if (expireIfNeeded()) return
         if (currentPlainLines.isEmpty() && currentWordByWordLines.isEmpty()) return
 
+        publishBlackScreenLyrics()
         if (renderInterlude()) return
         setTextWithOptionalAnimation(renderAtCurrentPosition())
+    }
+
+    private fun prewarmRomanization() {
+        val settings = romanizationSettingsProvider()
+        if (settings.displayMode == RomanizationDisplayMode.ORIGINAL) return
+        val lines = currentPlainLines.map { it.text } + currentWordByWordLines.map { wordByWordOriginalText(it) }
+        if (lines.isEmpty()) return
+        val options = RomanizationOptions(indicStyle = settings.indicStyle)
+        romanizationScope.launch {
+            for (line in lines) {
+                if (line.isNotBlank()) RomanizationEngine.romanize(line, options)
+            }
+        }
+    }
+
+    private fun publishBlackScreenLyrics() {
+        val positionMs = getEstimatedPositionMs()
+        val idx = LrcParser.findCurrentIndex(currentPlainLines, positionMs)
+        if (idx != null && idx in currentPlainLines.indices) {
+            val current = applyRomanizationPlain(currentPlainLines[idx].text.trim())
+            val next = currentPlainLines.getOrNull(idx + 1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
+            BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+        } else if (isWordByWordActive()) {
+            val wIdx = findCurrentWordByWordIndex(positionMs)
+            if (wIdx != null && wIdx in currentWordByWordLines.indices) {
+                val current = applyRomanizationPlain(wordByWordOriginalText(currentWordByWordLines[wIdx]))
+                val next = currentWordByWordLines.getOrNull(wIdx + 1)?.let { applyRomanizationPlain(wordByWordOriginalText(it)) }.orEmpty()
+                BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+            }
+        }
+    }
+
+    private fun applyRomanizationPlain(line: String): String {
+        if (line.isBlank()) return line
+        val settings = romanizationSettingsProvider()
+        if (settings.displayMode == RomanizationDisplayMode.ORIGINAL) return line
+        val script = RomanizationEngine.detectScript(line)
+        if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) return line
+        val rom = RomanizationEngine.romanize(line, RomanizationOptions(indicStyle = settings.indicStyle)).text
+        if (rom.isBlank() || rom == line) return line
+        return when (settings.displayMode) {
+            RomanizationDisplayMode.ORIGINAL -> line
+            RomanizationDisplayMode.ROMANIZED -> rom
+            RomanizationDisplayMode.BOTH, RomanizationDisplayMode.AUTOMATIC -> "$line\n$rom"
+        }
+    }
+
+    private fun applyRomanizationSpanned(text: CharSequence): CharSequence {
+        val settings = romanizationSettingsProvider()
+        if (settings.displayMode == RomanizationDisplayMode.ORIGINAL) return text
+        val raw = text.toString()
+        if (raw.isBlank()) return text
+        val lines = raw.lines()
+        val options = RomanizationOptions(indicStyle = settings.indicStyle)
+        val secondaryColor = ThemeStateHolder.current().overlaySecondaryLine
+        val sb = SpannableStringBuilder()
+        var anyChanged = false
+        lines.forEachIndexed { index, line ->
+            if (index > 0) sb.append('\n')
+            val script = if (line.isNotBlank()) RomanizationEngine.detectScript(line) else RomanizationScript.LATIN
+            if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) {
+                sb.append(line)
+            } else {
+                val rom = RomanizationEngine.romanize(line, options).text
+                if (rom.isBlank() || rom == line) {
+                    sb.append(line)
+                } else {
+                    anyChanged = true
+                    when (settings.displayMode) {
+                        RomanizationDisplayMode.ORIGINAL -> sb.append(line)
+                        RomanizationDisplayMode.ROMANIZED -> sb.append(rom)
+                        RomanizationDisplayMode.BOTH, RomanizationDisplayMode.AUTOMATIC -> {
+                            sb.append(line)
+                            sb.append('\n')
+                            val start = sb.length
+                            sb.append(rom)
+                            sb.setSpan(RelativeSizeSpan(0.8f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            sb.setSpan(ForegroundColorSpan(secondaryColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                    }
+                }
+            }
+        }
+        return if (anyChanged) sb else text
     }
 
     fun isWordByWordActive(): Boolean {
@@ -406,7 +507,7 @@ internal class FloatingLyricsRenderer(
                 durationMs = durationMsProvider()
             ), wordByWordHighlightColorProvider(), animated = usesSpicyLines())
         }
-        return LineLyricsDisplayFormatter.format(
+        val formatted = LineLyricsDisplayFormatter.format(
             plainLines = currentPlainLines,
             currentIndex = index,
             contentMode = contentModeProvider(),
@@ -414,6 +515,7 @@ internal class FloatingLyricsRenderer(
             lineMode = lineModeProvider(),
             noTranslationText = noTranslationTextProvider()
         )
+        return applyRomanizationSpanned(formatted)
     }
 
     private fun renderTextAtIndexWithWordByWord(currentIndex: Int, positionMs: Long): CharSequence {

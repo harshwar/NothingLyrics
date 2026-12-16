@@ -81,7 +81,7 @@ private fun FloatingLyricsService.hideLyricsForAutoHide() {
         return
     }
 
-    stopLyricsSync()
+    if (!isBlackScreenLyricsActive) stopLyricsSync()
     scheduleSelectedCurrentMediaInfoRefresh()
     refreshQuickControls()
 }
