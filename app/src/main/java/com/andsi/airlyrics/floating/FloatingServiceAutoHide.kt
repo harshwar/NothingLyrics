@@ -64,7 +64,9 @@ private fun FloatingLyricsService.autoHideConditions() = AutoHideConditions(
     desiredVisible = QuickFloatingStore.isDesiredVisible(this),
     isPlaying = currentMedia.takeUnless { it.isEmpty }?.isPlaying,
     hideWhenPaused = FloatingLyricsStyleStore.isAutoHideWhenPaused(this),
-    hideWhenLyricsUnavailable = FloatingLyricsStyleStore.isAutoHideWhenLyricsUnavailable(this)
+    hideWhenLyricsUnavailable = FloatingLyricsStyleStore.isAutoHideWhenLyricsUnavailable(this),
+    isCallActive = isAudioCallActive(),
+    isBlackScreenActive = isBlackScreenLyricsActive,
 )
 
 private fun FloatingLyricsService.hideLyricsForAutoHide() {

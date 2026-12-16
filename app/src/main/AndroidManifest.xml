@@ -36,8 +36,6 @@
         </intent>
     </queries>
 
-    <!-- localeConfig is for Android 13+; LanguageSettingsStore and
-         LocalizedServiceContext handle app locales on older versions. -->
     <application
         android:name=".app.AirLyricsApplication"
         android:allowBackup="false"

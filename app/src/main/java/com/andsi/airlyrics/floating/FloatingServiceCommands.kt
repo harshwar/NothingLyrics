@@ -129,14 +129,9 @@ internal fun FloatingLyricsService.toggleVisibleFromNotification() {
 }
 
 internal fun FloatingLyricsService.toggleAdjustModeFromNotification() {
-    val currentlyEditing = !FloatingLyricsStyleStore.isLocked(this) &&
-        !FloatingLyricsStyleStore.isClickThrough(this)
-    val nextEditing = !currentlyEditing
-
-    val lockedUpdated = windowController.setLocked(!nextEditing)
-    val clickThroughUpdated = windowController.setClickThrough(!nextEditing)
-
-    if (!lockedUpdated || !clickThroughUpdated) {
+    val nextEditing = !windowController.isEditMode
+    val updated = windowController.setEditMode(nextEditing)
+    if (!updated) {
         refreshQuickControls(getString(R.string.ui_overlay_update_failed))
     } else {
         refreshQuickControls()

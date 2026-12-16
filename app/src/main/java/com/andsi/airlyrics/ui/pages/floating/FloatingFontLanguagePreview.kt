@@ -46,7 +46,7 @@ internal class FloatingFontLanguagePreview(
         var selectionAmount: Float = 0f,
     )
 
-    private val languages = listOf(Locale.JAPANESE, Locale.CHINESE, Locale.ENGLISH)
+    private val languages = listOf(Locale.ENGLISH)
         .map { createLanguage(it, typeface) }
     private var selected = languages.firstOrNull { it.code == initialLanguage } ?: languages.first()
     private var animator: ValueAnimator? = null
@@ -63,7 +63,7 @@ internal class FloatingFontLanguagePreview(
         }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         addView(AdaptiveGridLayout(
-            host, 3, host.dp(AirUiTokens.Space.Xl), host.dp(AirUiTokens.Space.Sm),
+            host, languages.size.coerceAtLeast(1), host.dp(AirUiTokens.Space.Xl), host.dp(AirUiTokens.Space.Sm),
             fillCells = false, rowGravity = Gravity.CENTER_HORIZONTAL,
         ).apply {
             contentDescription = host.getString(R.string.ui_font_preview_language)
@@ -90,15 +90,13 @@ internal class FloatingFontLanguagePreview(
 
     @SuppressLint("WrongConstant")
     private fun createLanguage(locale: Locale, face: Typeface): Language {
-        val sampleLocale = if (locale == Locale.CHINESE) Locale.SIMPLIFIED_CHINESE else locale
-        val configuration = Configuration(host.resources.configuration).apply { setLocale(sampleLocale) }
+        val configuration = Configuration(host.resources.configuration).apply { setLocale(locale) }
         val message = host.createConfigurationContext(configuration).getString(
-            if (locale == Locale.JAPANESE) R.string.ui_this_is_a_lyric_preview
-            else R.string.ui_this_is_a_lyric_preview_translation,
+            R.string.ui_this_is_a_lyric_preview_translation,
         )
         val sample = TextView(host).apply {
             text = message
-            textLocale = sampleLocale
+            textLocale = locale
             gravity = Gravity.CENTER
             textAlignment = TEXT_ALIGNMENT_CENTER
             textSize = 25f

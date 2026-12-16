@@ -3,7 +3,6 @@ package com.andsi.airlyrics.app
 import android.app.Application
 import android.content.Context
 import com.andsi.airlyrics.app.platform.AppNightMode
-import com.andsi.airlyrics.i18n.LanguageSettingsStore
 import com.andsi.airlyrics.settings.store.ThemeSettingsStore
 import com.andsi.airlyrics.ui.theme.AppearancePreferences
 import com.andsi.airlyrics.ui.theme.AppearancePreferencesProvider
@@ -17,8 +16,6 @@ internal class AirLyricsApplication : Application(), AppearancePreferencesProvid
 
     override fun onCreate() {
         super.onCreate()
-        com.andsi.airlyrics.core.text.ChineseText.ensureLoaded(this)
-        LanguageSettingsStore.initialize(this)
         AppNightMode.applyStoredMode(this)
         com.andsi.airlyrics.lyrics.storage.LyricsStorage.scheduleCacheMaintenance(this)
         com.andsi.airlyrics.settings.store.FloatingLyricsFontStore.scheduleRetiredFontCleanup(this)

@@ -306,8 +306,8 @@ private fun Context.presentAirDialog(
         orientation = LinearLayout.VERTICAL
         setPadding(dp(AirUiTokens.Space.DialogH), dp(AirUiTokens.Space.DialogTop), dp(AirUiTokens.Space.DialogH), dp(AirUiTokens.Space.DialogBottom))
         background = GradientDrawable().apply {
-            cornerRadius = dp(AirUiTokens.Radius.Dialog).toFloat()
-            setColor(palette.card)
+            cornerRadius = dp(32).toFloat()
+            setColor(palette.surfaceLight)
             setStroke(dp(AirUiTokens.Stroke.Hairline), palette.stroke)
         }
 

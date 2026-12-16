@@ -17,7 +17,6 @@ import com.andsi.airlyrics.app.state.LyricsImportType
 import com.andsi.airlyrics.app.state.PendingLyricsOverwrite
 import com.andsi.airlyrics.core.model.SongIdentity
 import com.andsi.airlyrics.design.tokens.AirUiTokens
-import com.andsi.airlyrics.i18n.localizedAssetText
 import com.andsi.airlyrics.media.displayText
 import com.andsi.airlyrics.media.toSongIdentity
 import com.andsi.airlyrics.settings.store.LyricsOffsetStore
@@ -260,12 +259,12 @@ internal class MainLyricsWorkflow(
 
     private fun showLyricsFormatGuideDialog() {
         if (formatDialog?.isShowing == true) return
-        val lrcGuide = activity.localizedAssetText(
-            baseName = "help/lyrics_format",
+        val lrcGuide = readEnglishAsset(
+            path = "help/lyrics_format.en.md",
             fallback = activity.getString(R.string.ui_lyrics_format_lrc_guide_body)
         )
-        val ttmlGuide = activity.localizedAssetText(
-            baseName = "help/lyrics_format_ttml",
+        val ttmlGuide = readEnglishAsset(
+            path = "help/lyrics_format_ttml.en.md",
             fallback = activity.getString(R.string.ui_lyrics_format_ttml_guide_body)
         )
 
@@ -274,4 +273,8 @@ internal class MainLyricsWorkflow(
             ttmlGuide = ttmlGuide
         )
     }
+
+    private fun readEnglishAsset(path: String, fallback: String): String = runCatching {
+        activity.assets.open(path).bufferedReader(Charsets.UTF_8).use { it.readText() }.trim()
+    }.getOrNull()?.takeIf { it.isNotBlank() } ?: fallback
 }

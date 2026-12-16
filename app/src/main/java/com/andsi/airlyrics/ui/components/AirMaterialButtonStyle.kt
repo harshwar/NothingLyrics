@@ -15,7 +15,7 @@ internal fun MaterialButton.styleAirTonalButton(tone: AirTonalButtonTone = AirTo
 internal fun MaterialButton.styleAirTextButton() {
     val (dark, accent) = context.appearancePreferences()
     val palette = AirLyricsTheme.palette(dark, accent)
-    val foreground = if (dark) palette.accent else ColorUtils.blendARGB(palette.accent, palette.textStrong, 0.6f)
+    val foreground = palette.textStrong
     applyAirButtonColors(AirTonalButtonStyle(Color.TRANSPARENT, Color.TRANSPARENT, foreground, 0))
 }
 
@@ -33,5 +33,5 @@ private fun MaterialButton.applyAirButtonColors(style: AirTonalButtonStyle) {
     val foreground = colors(style.textColor, subdued(style.textColor, 0.38f))
     setTextColor(foreground)
     iconTint = foreground
-    rippleColor = colors(subdued(style.textColor, 0.16f), Color.TRANSPARENT)
+    rippleColor = colors(subdued(style.textColor, 0.08f), Color.TRANSPARENT)
 }

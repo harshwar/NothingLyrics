@@ -64,7 +64,7 @@ internal fun createLyricsSettingsPage(activity: MainUiHost): View  = with(activi
             addView(actionButton(activity, getString(R.string.ui_choose_lyrics_save_folder)) {
                 uiActions.selectLyricsDirectory()
             })
-            addView(actionButton(activity, getString(R.string.ui_copy_lyrics_save_folder)) {
+            addView(secondaryActionButton(activity, getString(R.string.ui_copy_lyrics_save_folder)) {
                 uiActions.copyLyricsDirectory()
             })
         }

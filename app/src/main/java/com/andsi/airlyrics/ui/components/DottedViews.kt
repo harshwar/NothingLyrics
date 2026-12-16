@@ -55,6 +55,9 @@ class DottedSliderView(context: Context) : View(context) {
             }
         }
     var onValueChanged: ((Float) -> Unit)? = null
+    var onDragStart: (() -> Unit)? = null
+    var onDragEnd: (() -> Unit)? = null
+    var onDragCancel: (() -> Unit)? = null
 
     private val density = context.resources.displayMetrics.density
     private val dotRadius = 1.5f * density
@@ -90,7 +93,20 @@ class DottedSliderView(context: Context) : View(context) {
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val usable = (width - thumbRadius * 2).coerceAtLeast(1f)
         when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+            MotionEvent.ACTION_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+                onDragStart?.invoke()
+                val next = ((event.x - thumbRadius) / usable).coerceIn(0f, 1f)
+                val step = (next * 20).roundToInt()
+                if (step != lastHapticStep) {
+                    lastHapticStep = step
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+                value = next
+                onValueChanged?.invoke(next)
+                return true
+            }
+            MotionEvent.ACTION_MOVE -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 val next = ((event.x - thumbRadius) / usable).coerceIn(0f, 1f)
                 val step = (next * 20).roundToInt()
@@ -100,6 +116,16 @@ class DottedSliderView(context: Context) : View(context) {
                 }
                 value = next
                 onValueChanged?.invoke(next)
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                onDragEnd?.invoke()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                onDragCancel?.invoke()
                 return true
             }
         }

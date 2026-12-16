@@ -51,6 +51,7 @@ internal fun createSettingsHomePage(activity: MainUiHost, animateChildren: Boole
 
     categories.addLeading(aboutSettingsCard())
     container.addView(categories)
+    container.addView(createAppearanceColoursSection(activity))
     return ResponsivePage(activity, container, "scroll.SETTINGS.HOME").apply {
         if (animateChildren) post { animateChildrenCascade(activity, container) }
     }

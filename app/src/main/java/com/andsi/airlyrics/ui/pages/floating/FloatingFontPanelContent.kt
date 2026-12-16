@@ -86,7 +86,7 @@ internal class FloatingFontPanelContent(
     private val confirmation = FontDeleteConfirmation()
     private val ownerPageRefs = host.floatingPageRefs
     private var focusedId = host.interactions.read(STATE_KEY)?.getString("font_id")
-    private var language = host.interactions.read(STATE_KEY)?.getString("language") ?: "ja"
+    private var language = host.interactions.read(STATE_KEY)?.getString("language") ?: "en"
     private var closed = false
     private var deleting = false
     private var generation = 0

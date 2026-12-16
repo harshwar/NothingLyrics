@@ -2,9 +2,13 @@ package com.andsi.airlyrics.ui.theme
 
 import androidx.annotation.ColorInt
 import com.andsi.airlyrics.core.color.AirColorUtils
+import com.andsi.airlyrics.design.theme.ThemeState
 import com.andsi.airlyrics.ui.model.MainUiHost
 
 private const val ON_ACCENT_ICON_ALPHA = 204
+
+internal val MainUiHost.themeState: ThemeState
+    get() = appearance.frame.themeState
 
 internal val MainUiHost.airLyricsPalette: AirLyricsPalette
     get() = appearance.frame.palette
@@ -27,6 +31,14 @@ internal val MainUiHost.colorAccentText: Int
     get() = appearance.frame.accentText
 internal val MainUiHost.colorOnAccent: Int
     get() = airLyricsPalette.onAccent
+internal val MainUiHost.colorPrimaryFill: Int
+    get() = airLyricsPalette.primaryFill
+internal val MainUiHost.colorOnPrimaryFill: Int
+    get() = airLyricsPalette.onPrimaryFill
+internal val MainUiHost.colorAccentContainer: Int
+    get() = airLyricsPalette.accentContainer
+internal val MainUiHost.colorOnAccentContainer: Int
+    get() = airLyricsPalette.onAccentContainer
 internal val MainUiHost.colorIconOnAccent: Int
     get() = iconColorOnAccent(colorOnAccent)
 internal val MainUiHost.colorAccentLight: Int

@@ -318,7 +318,7 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                             suffix = "°",
                         ) { style, degrees ->
                             style.copy(rotationDegrees = degrees)
-                        }.apply { seekBar.keyProgressIncrement = 1 })
+                        })
                         addView(edits.slider(
                             getString(R.string.ui_horizontal_padding), FloatingLyricsStyle::paddingHorizontalDp,
                             min = 0, max = 36, suffix = "dp",

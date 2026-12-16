@@ -77,8 +77,6 @@
     <string name="ui_lyrics_time_error">Enter time as mm:ss.xx</string>
     <string name="ui_lyrics_seconds_error">Seconds must be between 00 and 59</string>
     <string name="ui_lyrics_one_line_error">Use one timestamp per line</string>
-    <string name="ui_chinese_simplified">简体中文</string>
-    <string name="ui_chinese_traditional">繁體中文</string>
     <string name="ui_choose_import_type">Choose import type</string>
     <string name="ui_choose_accent_color">Choose accent color</string>
     <string name="ui_choose_lyrics_save_folder">Choose lyrics save folder</string>
@@ -219,7 +217,7 @@
     <string name="ui_media">Media</string>
     <string name="ui_media_source_waiting_status">Waiting for player update…</string>
     <string name="ui_netease_cloud_music">NetEase Cloud Music</string>
-    <string name="ui_next_lyric_preview">これは次の歌詞プレビューです</string>
+    <string name="ui_next_lyric_preview">This is the next lyric preview</string>
     <string name="ui_next_lyric_preview_translation">This is the next lyric preview</string>
     <string name="ui_no_active_media_found">No active media</string>
     <string name="ui_no_active_media_found_short">No active media</string>
@@ -313,7 +311,7 @@ Word-timed TTML:
     <string name="ui_please_play_and_select_a_song_first">Play a song and select its player first</string>
     <string name="ui_prev_current_next">Prev + current + next</string>
     <string name="ui_previous_current">Previous + current</string>
-    <string name="ui_previous_lyric_preview">これは前の歌詞プレビューです</string>
+    <string name="ui_previous_lyric_preview">This is the previous lyric preview</string>
     <string name="ui_previous_lyric_preview_translation">This is the previous lyric preview</string>
     <string name="ui_purple">Purple</string>
     <string name="ui_radius">Radius</string>
@@ -408,7 +406,7 @@ Word-timed TTML:
     <string name="ui_text_alignment">Text alignment</string>
     <string name="ui_text_color">Text color</string>
     <string name="ui_view_all">View all</string>
-    <string name="ui_this_is_a_lyric_preview">これは歌詞プレビューの一行です</string>
+    <string name="ui_this_is_a_lyric_preview">This is a lyric preview</string>
     <string name="ui_this_is_a_lyric_preview_translation">This is a lyric preview</string>
     <string name="ui_word_by_word_overwrite_message">Replaces word-by-word lyrics and rebuilds plain lyrics</string>
     <string name="ui_overwrite_plain_lyrics_msg">Replaces the current plain lyrics</string>

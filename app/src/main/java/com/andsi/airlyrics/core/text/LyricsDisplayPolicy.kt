@@ -48,34 +48,11 @@ object LyricsDisplayPolicy {
     private fun renderBilingual(
         original: String,
         translation: String,
-        preference: LyricsScriptPreference,
+        @Suppress("UNUSED_PARAMETER") preference: LyricsScriptPreference,
         secondaryFirst: Boolean
     ): Rendered {
         if (translation.isBlank()) return Rendered(original)
         if (original.isBlank()) return Rendered(translation)
-        if ((preference == LyricsScriptPreference.NONE) || !ChineseText.isScriptConversion(original, translation)) {
-            return Rendered(original, translation, secondaryFirst)
-        }
-        return Rendered(if (preference == LyricsScriptPreference.SIMPLIFIED) {
-            simplifiedCopy(original, translation)
-        } else {
-            traditionalCopy(original, translation)
-        })
-    }
-
-    private fun simplifiedCopy(original: String, translation: String): String = when {
-        !ChineseText.containsTraditional(translation) -> translation
-        !ChineseText.containsTraditional(original) -> original
-        // A zh-Hans translation may still keep a character such as 著 that tw2s only folds in
-        // phrases; it is still the simplified copy when it carries fewer of them.
-        ChineseText.traditionalCharacterCount(translation) <
-            ChineseText.traditionalCharacterCount(original) -> translation
-        else -> original
-    }
-
-    private fun traditionalCopy(original: String, translation: String): String = when {
-        ChineseText.containsTraditional(original) -> original
-        ChineseText.containsTraditional(translation) -> translation
-        else -> original
+        return Rendered(original, translation, secondaryFirst)
     }
 }

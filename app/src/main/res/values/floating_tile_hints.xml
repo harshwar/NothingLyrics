@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="ui_floating_tile_hints">
-        <!-- 實用提示 -->
+        <!-- Useful tips -->
         <item>Fonts take up a surprising amount of space. You can delete any you don\'t need</item>
         <item>Searching for lyrics, including automatic searches, doesn\'t send any of your personal information</item>
         <item>Turn off background battery restrictions for AirLyrics so it can show lyrics in almost any situation</item>
@@ -26,7 +26,7 @@
         <item>If the interlude animation starts before a line ends, try increasing the lyrics gap</item>
         <item>Deleting the active preset leaves the floating window looking the same</item>
 
-        <!-- 廢話 -->
+        <!-- Fun / nonsense -->
         <item>The developer might be playing maimai right now</item>
         <item>This tip has no practical purpose</item>
         <item>Turning your phone upside down won\'t make the song play backwards</item>
@@ -76,11 +76,11 @@
         <item>afskdjjjjj</item>
         <item>I bet you\'ve already forgotten which setting you were going to change</item>
         <item>If you keep reading, I\'ll have to write some new nonsense</item>
-        <item>This sentence reads from left to right, at least in the Chinese version</item>
+        <item>This sentence reads from left to right</item>
         <item>Anyone willing to write the rest of the nonsense for the developer?</item>
         <item>There’s only going to be more nonsense here</item>
 
-        <!-- 專案趣聞 -->
+        <!-- Project trivia -->
         <item>It\'s called AirLyrics because the developer likes Airy</item>
         <item>The developer couldn\'t find a good app with a floating lyrics window, so he made one himself</item>
         <item>Mochi Cat is actually based on Tippy the rabbit (basically twins)</item>
@@ -98,7 +98,7 @@
         <item>Truth is, the developer often doesn\'t dare take a hard look at AirLyrics himself</item>
         <item>Some bugs may have been fixed many, many times</item>
 
-        <!-- 稀有彩蛋 -->
+        <!-- Easter eggs -->
         <item>0706</item>
         <item>There\'s actually another developer you\'ve never seen (no, not AI)</item>
         <item>You don\'t just seem amazing. You already are</item>

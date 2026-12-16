@@ -1,6 +1,7 @@
 package com.andsi.airlyrics.floating
 
 import android.graphics.Color
+import android.provider.Settings
 import android.text.NoCopySpan
 import android.text.Spannable
 import android.text.SpannableString
@@ -21,7 +22,6 @@ import com.andsi.airlyrics.lyrics.display.LineLyricsDisplayFormatter
 import com.andsi.airlyrics.lyrics.display.conversionSegments
 import com.andsi.airlyrics.lyrics.display.mapDisplaySegments
 import com.andsi.airlyrics.lyrics.parser.LrcLine
-import com.andsi.airlyrics.core.text.ChineseText
 import com.andsi.airlyrics.core.text.LyricsDisplayPolicy
 import com.andsi.airlyrics.lyrics.parser.LrcParser
 import com.andsi.airlyrics.core.model.LyricsContentDisplayMode
@@ -31,6 +31,7 @@ import com.andsi.airlyrics.core.model.LyricsInterludeSettings
 import com.andsi.airlyrics.core.model.LyricsSwitchAnimationMode
 import com.andsi.airlyrics.core.model.WordByWordAnimationMode
 import com.andsi.airlyrics.core.model.LyricsGlowStyle
+import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.design.tokens.AirUiTokens
 import com.andsi.airlyrics.media.PlaybackClock
 import kotlin.math.roundToInt
@@ -42,19 +43,21 @@ internal enum class ParsedLyricsAvailability {
 
 internal class FloatingLyricsRenderer(
     private val textViewProvider: () -> TextView?,
+    private val verticalStripProvider: () -> VerticalStripView? = { null },
     private val playbackClock: PlaybackClock,
     private val contentModeProvider: () -> LyricsContentDisplayMode = { LyricsContentDisplayMode.default },
     private val scriptPreferenceProvider: () -> LyricsScriptPreference = { LyricsScriptPreference.default },
     private val lineModeProvider: () -> LyricsLineDisplayMode = { LyricsLineDisplayMode.default },
     private val switchAnimationModeProvider: () -> LyricsSwitchAnimationMode = { LyricsSwitchAnimationMode.default },
     private val wordByWordLyricsEnabledProvider: () -> Boolean = { false },
-    private val wordByWordHighlightColorProvider: () -> Int = { Color.rgb(120, 220, 255) },
+    private val wordByWordHighlightColorProvider: () -> Int = { ThemeStateHolder.current().overlaySungWords },
     private val noTranslationTextProvider: () -> String = { "No translation for this lyric" },
     private val wordByWordAnimationModeProvider: () -> WordByWordAnimationMode = { WordByWordAnimationMode.CLASSIC },
     private val durationMsProvider: () -> Long = { 0L },
     private val glowStyleProvider: () -> LyricsGlowStyle = { LyricsGlowStyle() },
     private val hideUnsungWordsProvider: () -> Boolean = { false },
     private val interludeSettingsProvider: () -> LyricsInterludeSettings = { LyricsInterludeSettings() },
+    private val animationSpecProvider: () -> OverlayAnimationSpec = { OverlayAnimationSpec.fromPreset(OverlayPreset.SOFT) },
 ) {
     private var access: LyricsAccess? = null
     private var attribution: LyricsAttribution? = null
@@ -559,16 +562,6 @@ internal class FloatingLyricsRenderer(
         val segments = if (sourceText != text &&
             sourceText.filterNot { it.isWhitespace() } == text.filterNot { it.isWhitespace() }) {
             mapDisplaySegments(sourceText, text, displaySegments) ?: return text
-        } else if (sourceText != text && (ChineseText.toSimplified(sourceText) != sourceText ||
-                ChineseText.toSimplified(text) != text)) {
-            if (displaySegments === wordByWordLine.segments &&
-                sourceText != wordByWordOriginalText(wordByWordLine)) return text
-            val mapped = if (displaySegments === wordByWordLine.translatedSegments) {
-                conversionSegments(text, displaySegments)
-            } else {
-                mapDisplaySegments(sourceText, text, displaySegments)
-            }
-            mapped ?: return text
         } else {
             displaySegments
         }
@@ -601,7 +594,7 @@ internal class FloatingLyricsRenderer(
             }
 
             if (progress.hasActiveCharacter) {
-                val baseColor = textViewProvider()?.currentTextColor ?: Color.WHITE
+                val baseColor = ThemeStateHolder.current().overlayUpcomingWords
                 val transitioningColor = ColorUtils.blendARGB(
                     baseColor,
                     highlightColor,
@@ -639,7 +632,7 @@ internal class FloatingLyricsRenderer(
     }
 
     private fun normalizeWordByWordMatchText(text: String): String {
-        return ChineseText.toSimplified(text).lowercase()
+        return text.lowercase()
             .replace(Regex("""[^\p{L}\p{N}]"""), "")
             .trim()
     }
@@ -704,7 +697,19 @@ internal class FloatingLyricsRenderer(
         }
         lastRenderedText = textKey
         displayedInterlude = null
+        updateVerticalStrip(text)
         updateSpicyPlayback()
+    }
+
+    private fun updateVerticalStrip(text: CharSequence) {
+        val strip = verticalStripProvider() ?: return
+        val stripLines = text.toString().lines().filter { it.isNotBlank() }
+        strip.lines = stripLines
+        strip.activeIndex = when (lineModeProvider()) {
+            LyricsLineDisplayMode.PREVIOUS_AND_CURRENT -> (stripLines.size - 1).coerceAtLeast(0)
+            LyricsLineDisplayMode.PREVIOUS_CURRENT_NEXT -> if (stripLines.size >= 3) 1 else 0
+            else -> 0
+        }
     }
 
     private fun setTextWithOptionalAnimation(text: CharSequence) {
@@ -745,9 +750,18 @@ internal class FloatingLyricsRenderer(
             return
         }
 
-        when (mode) {
-            LyricsSwitchAnimationMode.NONE, LyricsSwitchAnimationMode.SPICY -> setTextImmediately(text)
-            LyricsSwitchAnimationMode.FADE -> fadeInText(text, textKey)
+        val rawSpec = animationSpecProvider()
+        val view = textViewProvider()
+        val reducedMotion = rawSpec.respectReducedMotion && view != null &&
+            runCatching {
+                Settings.Global.getFloat(view.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+            }.getOrDefault(false)
+        val spec = if (reducedMotion) OverlayAnimationSpec.fromPreset(OverlayPreset.MINIMAL) else rawSpec
+
+        when {
+            mode == LyricsSwitchAnimationMode.NONE || spec.lineStyle == LineChangeStyle.NONE -> setTextImmediately(text)
+            mode == LyricsSwitchAnimationMode.SPICY -> setTextImmediately(text)
+            else -> animateTextWithSpec(text, textKey, spec)
         }
     }
 
@@ -809,15 +823,72 @@ internal class FloatingLyricsRenderer(
         }
     }
 
-    private fun fadeInText(text: CharSequence, textKey: String) {
+    private fun animateTextWithSpec(text: CharSequence, textKey: String, spec: OverlayAnimationSpec) {
         val view = textViewProvider() ?: return
         cancelTextAnimation(view)
         view.setText(credited(text), TextView.BufferType.NORMAL)
         lastRenderedText = textKey
         displayedInterlude = null
+        updateVerticalStrip(text)
         updateSpicyPlayback()
+
+        val position = getEstimatedPositionMs()
+        val currentIdx = LrcParser.findCurrentIndex(currentPlainLines, position) ?: -1
+        val gapMs = currentPlainLines.getOrNull(currentIdx + 1)?.let { it.timeMs - position } ?: 0L
+        val durationMs = spec.effectiveLineDurationMs(gapMs).toLong().coerceAtLeast(0L)
+        if (durationMs == 0L) {
+            setTextAnimationAlpha(view, AirUiTokens.Motion.RestAlpha)
+            return
+        }
+
+        val density = view.resources.displayMetrics.density
+        val travelPx = spec.travelDp * density * spec.motionIntensity
+        val interpolator = spec.interpolator()
+
         setTextAnimationAlpha(view, 0f)
-        animateTextToRest(view)
+        when (spec.lineStyle) {
+            LineChangeStyle.SCALE_FOCUS, LineChangeStyle.SPRING_POP -> {
+                val startScale = spec.neighbourScale.coerceIn(0.7f, 1f)
+                view.scaleX = startScale
+                view.scaleY = startScale
+                view.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(durationMs)
+                    .setInterpolator(interpolator)
+                    .start()
+            }
+            LineChangeStyle.SLIDE, LineChangeStyle.SLIDE_AND_FADE, LineChangeStyle.SCROLL_STACK,
+            LineChangeStyle.PER_WORD_RISE, LineChangeStyle.PER_CHARACTER_RISE, LineChangeStyle.TYPEWRITER -> {
+                if (travelPx > 0f) {
+                    view.translationY = travelPx
+                    view.animate()
+                        .translationY(0f)
+                        .setDuration(durationMs)
+                        .setInterpolator(interpolator)
+                        .start()
+                }
+            }
+            LineChangeStyle.STEPPED_LED -> {
+                setTextAnimationAlpha(view, 0.25f)
+            }
+            LineChangeStyle.NONE, LineChangeStyle.FADE -> Unit
+        }
+
+        val textTarget = view as? LyricsTextAnimationTarget
+        if (textTarget != null) {
+            textTarget.animateLyricsTextToRest(durationMs, interpolator)
+        } else {
+            view.animate()
+                .alpha(AirUiTokens.Motion.RestAlpha)
+                .setDuration(durationMs)
+                .setInterpolator(interpolator)
+                .start()
+        }
+    }
+
+    private fun fadeInText(text: CharSequence, textKey: String) {
+        animateTextWithSpec(text, textKey, OverlayAnimationSpec.fromPreset(OverlayPreset.MINIMAL))
     }
 
     private fun resetTextAnimationState() {

@@ -28,12 +28,13 @@ import androidx.annotation.StringRes
 import com.andsi.airlyrics.ui.model.MainUiHost
 import com.andsi.airlyrics.ui.components.enableSoftPressFeedback
 import com.andsi.airlyrics.ui.components.setAirTopIcon
+import com.andsi.airlyrics.ui.theme.applyLabelStyle
 import com.andsi.airlyrics.ui.theme.bindAppearance
 import com.andsi.airlyrics.ui.theme.colorAccent
-import com.andsi.airlyrics.ui.theme.colorOnAccent
-import com.andsi.airlyrics.ui.theme.colorIconOnAccent
+import com.andsi.airlyrics.ui.theme.colorStroke
 import com.andsi.airlyrics.ui.theme.colorSurface
-import com.andsi.airlyrics.ui.theme.colorTextMuted
+import com.andsi.airlyrics.ui.theme.colorText
+import com.andsi.airlyrics.ui.theme.colorTextStrong
 import com.andsi.airlyrics.ui.widgets.WaterTabHighlightView
 import com.andsi.airlyrics.ui.widgets.mainTabInterpolator
 import com.andsi.airlyrics.design.tokens.AirUiTokens
@@ -118,25 +119,29 @@ internal fun createBottomTabs(activity: MainUiHost): View = with(activity) {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
-        minimumHeight = dp(AirUiTokens.Layout.BottomBarHeight)
-        setPadding(dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.Xl), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs))
+        minimumHeight = dp(64)
+        setPadding(dp(AirUiTokens.Space.Xxl), dp(AirUiTokens.Space.Lg), dp(AirUiTokens.Space.Xxl), dp(AirUiTokens.Space.Lg))
         clipToPadding = false
         clipChildren = false
-        background = GradientDrawable().apply {
-            setColor(colorSurface)
-            cornerRadii = floatArrayOf(
-                dp(AirUiTokens.Radius.Card).toFloat(), dp(AirUiTokens.Radius.Card).toFloat(),
-                dp(AirUiTokens.Radius.Card).toFloat(), dp(AirUiTokens.Radius.Card).toFloat(),
-                0f, 0f,
-                0f, 0f
-            )
-        }
+        setBackgroundColor(colorSurface)
     }
 
-    bindAppearance(shell) { (it.background as GradientDrawable).setColor(colorSurface) }
+    val topDivider = View(this).apply {
+        layoutParams = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(1).coerceAtLeast(1),
+            Gravity.TOP
+        )
+        setBackgroundColor(colorStroke)
+    }
+
+    bindAppearance(shell) {
+        it.setBackgroundColor(colorSurface)
+        topDivider.setBackgroundColor(colorStroke)
+    }
 
     tabHighlight = WaterTabHighlightView(this, colorAccent).apply {
-        bindAppearance(this) { it.setAccentColor(colorAccent) }
+        visibility = View.GONE
         layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
@@ -161,6 +166,7 @@ internal fun createBottomTabs(activity: MainUiHost): View = with(activity) {
     addTab(activity, bar, Page.SETTINGS, R.string.ui_settings)
 
     shell.addView(tabHighlight)
+    shell.addView(topDivider)
     shell.addView(bar)
     shell.addOnLayoutChangeListener { view, _, _, _, _, oldL, oldT, oldR, oldB ->
         val widthChanged = view.width != (oldR - oldL)
@@ -200,10 +206,9 @@ internal fun addTab(
     val tab = TextView(this).apply {
         setText(titleRes)
         gravity = Gravity.CENTER
-        textSize = AirUiTokens.TextSize.Button
-        typeface = Typeface.DEFAULT_BOLD
+        applyLabelStyle(activity, uppercase = true, sizeSp = 11f)
         includeFontPadding = false
-        setPadding(dp(AirUiTokens.Space.Lg), dp(AirUiTokens.Space.Xl), dp(AirUiTokens.Space.Lg), dp(AirUiTokens.Space.Xl))
+        setPadding(dp(AirUiTokens.Space.Lg), dp(AirUiTokens.Space.Lg), dp(AirUiTokens.Space.Lg), dp(AirUiTokens.Space.Xl))
         layoutParams = FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -211,15 +216,28 @@ internal fun addTab(
         )
     }
 
+    val activeDot = View(this).apply {
+        val dotSize = dp(4)
+        layoutParams = FrameLayout.LayoutParams(dotSize, dotSize, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(colorAccent)
+        }
+    }
+
     bindAppearance(tab) { label ->
         val selected = page == currentPage
-        label.setTextColor(if (selected) colorOnAccent else colorTextMuted)
+        val fg = if (selected) colorTextStrong else colorText
+        label.setTextColor(fg)
         label.compoundDrawablesRelative.filterNotNull().forEach {
-            androidx.core.graphics.drawable.DrawableCompat.setTint(it, if (selected) colorIconOnAccent else colorTextMuted)
+            androidx.core.graphics.drawable.DrawableCompat.setTint(it, fg)
         }
+        (activeDot.background as GradientDrawable).setColor(colorAccent)
+        activeDot.visibility = if (selected) View.VISIBLE else View.INVISIBLE
     }
     tabViews[page] = tab
     slot.addView(tab)
+    slot.addView(activeDot)
     slot.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
         override fun onViewAttachedToWindow(v: View) = Unit
         override fun onViewDetachedFromWindow(v: View) {
@@ -279,8 +297,8 @@ private fun MainUiHost.tabContent(page: Page): TabContent {
         text = getString(textRes),
         icon = if (quick) quickFloatingTabIconRes(quickFloatingDesiredVisible, overlayPermissionGranted) else null,
         textSize = if (quick) AirUiTokens.Layout.BottomTabLabelTextSp.toFloat() else AirUiTokens.TextSize.Button,
-        textColor = if (selected) colorOnAccent else colorTextMuted,
-        iconColor = if (selected) colorIconOnAccent else colorTextMuted,
+        textColor = if (selected) colorTextStrong else colorText,
+        iconColor = if (selected) colorTextStrong else colorText,
         alpha = if (selected) AirUiTokens.Motion.RestAlpha else AirUiTokens.Layout.TabUnselectedAlpha
     )
 }
@@ -389,7 +407,7 @@ private fun copyQuickStatusLabel(activity: MainUiHost, source: TextView, iconRes
         setLineSpacing(source.lineSpacingExtra, source.lineSpacingMultiplier)
         setPadding(source.paddingLeft, source.paddingTop, source.paddingRight, source.paddingBottom)
         setTextColor(source.currentTextColor)
-        setAirTopIcon(activity, iconRes, activity.colorIconOnAccent)
+        setAirTopIcon(activity, iconRes, activity.colorTextStrong)
         alpha = source.alpha
         translationY = source.translationY
         scaleX = source.scaleX

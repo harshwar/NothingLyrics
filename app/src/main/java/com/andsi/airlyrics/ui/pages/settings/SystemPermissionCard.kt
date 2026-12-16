@@ -21,7 +21,10 @@ import com.andsi.airlyrics.ui.components.enableSoftPressFeedback
 import com.andsi.airlyrics.ui.components.playTinyPulse
 import com.andsi.airlyrics.ui.state.showPersistentInfo
 import com.andsi.airlyrics.ui.model.MainUiHost
+import com.andsi.airlyrics.ui.theme.applyLabelStyle
+import com.andsi.airlyrics.ui.theme.bindAppearance
 import com.andsi.airlyrics.ui.theme.colorAccentText
+import com.andsi.airlyrics.ui.theme.colorDanger
 import com.andsi.airlyrics.ui.theme.colorStroke
 import com.andsi.airlyrics.ui.theme.colorSurfaceLight
 import com.andsi.airlyrics.ui.theme.colorTextMuted
@@ -140,10 +143,31 @@ private fun permissionEntryRow(
             setPadding(0, dp(AirUiTokens.Space.Sm), 0, 0)
         })
     }
-    val status = TextView(this).apply {
-        text = if (entry.granted) "" else entry.status
-        textSize = AirUiTokens.TextSize.BodySmall
-        setTextColor(if (entry.settingsAvailable) colorAccentText else colorTextMuted)
+    val statusDot = View(this).apply {
+        val dotSize = dp(6)
+        layoutParams = LinearLayout.LayoutParams(dotSize, dotSize).apply {
+            marginEnd = dp(6)
+        }
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (entry.granted) colorTextStrong else colorDanger)
+        }
+        bindAppearance(this) {
+            (it.background as GradientDrawable).setColor(if (entry.granted) colorTextStrong else colorDanger)
+        }
+    }
+    val statusText = TextView(this).apply {
+        text = if (entry.granted) "GRANTED" else "REQUIRED"
+        applyLabelStyle(activity, uppercase = true, sizeSp = 11f)
+        bindAppearance(this) {
+            it.setTextColor(if (entry.granted) colorTextStrong else if (entry.settingsAvailable) colorDanger else colorTextMuted)
+        }
+    }
+    val status = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(statusDot)
+        addView(statusText)
     }
     val icon = if (entry.granted || entry.settingsAvailable) {
         airIconView(if (entry.granted) R.drawable.ic_air_check else R.drawable.ic_air_chevron_right, colorAccentText).apply {

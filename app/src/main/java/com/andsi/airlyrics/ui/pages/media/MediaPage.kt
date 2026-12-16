@@ -5,13 +5,17 @@ import com.andsi.airlyrics.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadata
+import android.media.session.PlaybackState
 import android.net.Uri
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.andsi.airlyrics.design.tokens.AirUiTokens
+import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsActivity
 import com.andsi.airlyrics.ui.layout.ResponsivePage
 import com.andsi.airlyrics.ui.model.MainUiHost
 import com.andsi.airlyrics.ui.model.MediaPageState
@@ -47,7 +51,9 @@ internal class CurrentMediaBinding(
     private val host: MainUiHost,
     private val title: MediaRollingTextSlot,
     private val artist: MediaRollingTextSlot,
-    private val artwork: MediaArtworkSwap
+    private val artwork: MediaArtworkSwap,
+    private val progressBar: DottedProgressBarView,
+    private val elapsedView: TextView
 ) {
     fun update(state: MediaPageState) = with(host) {
         val controller = state.selectedController ?: return@with
@@ -55,8 +61,16 @@ internal class CurrentMediaBinding(
         val artistText = state.selectedArtist ?: getString(R.string.ui_unknown_artist)
         val appName = getAppName(controller.packageName)
         artist.show("$artistText · $appName", delayMs = 45L, stableSuffix = " · $appName")
-        artwork.show(state.selectedArtworkBitmap, state.selectedArtworkUri,
-            "${controller.packageName}\u0000${state.selectedTitle}\u0000${state.selectedArtist}")
+        val trackKey = "${controller.packageName}\u0000${state.selectedTitle}\u0000${state.selectedArtist}"
+        artwork.show(state.selectedArtworkBitmap, state.selectedArtworkUri, trackKey)
+        ColourEngineController.onMediaUpdated(
+            context = this,
+            trackKey = trackKey,
+            bitmap = state.selectedArtworkBitmap,
+            uri = state.selectedArtworkUri,
+            isDark = isDarkTheme()
+        )
+        updatePlaybackProgress(controller, progressBar, elapsedView)
     }
 
     fun finish() {
@@ -64,6 +78,20 @@ internal class CurrentMediaBinding(
         artist.finish()
         artwork.finish()
     }
+}
+
+private fun updatePlaybackProgress(
+    controller: android.media.session.MediaController,
+    progressBar: DottedProgressBarView,
+    elapsedView: TextView
+) {
+    val posMs = controller.playbackState?.position?.coerceAtLeast(0L) ?: 0L
+    val durMs = controller.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+    progressBar.progress = if (durMs > 0L) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
+    val totalSec = posMs / 1000L
+    val min = totalSec / 60L
+    val sec = totalSec % 60L
+    elapsedView.text = "%02d:%02d".format(min, sec)
 }
 
 internal fun createMediaPage(
@@ -87,8 +115,11 @@ internal fun createMediaPage(
     })
 
     val current = card(activity) {
-        addView(label(activity, getString(R.string.ui_current_media), colorTextMuted))
         if (selectedController != null) {
+            val isPlaying = selectedController.playbackState?.state == PlaybackState.STATE_PLAYING
+            addView(nothingSectionHeader(activity, if (isPlaying) "NOW PLAYING" else "PAUSED").apply {
+                setPadding(0, 0, 0, dp(8))
+            })
             val title = pageState.selectedTitle
                 .orEmpty()
                 .ifBlank { getString(R.string.ui_unknown_song) }
@@ -97,6 +128,7 @@ internal fun createMediaPage(
             val appName = getAppName(selectedController.packageName)
             val artworkBitmap = pageState.selectedArtworkBitmap
             val artworkUri = pageState.selectedArtworkUri
+            val trackKey = "${selectedController.packageName}\u0000${pageState.selectedTitle}\u0000${pageState.selectedArtist}"
             val titleView = MediaRollingTextSlot(activity, bigText(activity, title), MediaRollingRole.TITLE)
             val artistView = MediaRollingTextSlot(activity, normalText(activity, "$artist · $appName"))
             val artworkView = MediaArtworkSwap(activity, artworkMotion)
@@ -117,21 +149,54 @@ internal fun createMediaPage(
                 })
                 addView(artworkView)
             })
-            artworkView.show(artworkBitmap, artworkUri,
-                "${selectedController.packageName}\u0000${pageState.selectedTitle}\u0000${pageState.selectedArtist}")
-            currentMedia = CurrentMediaBinding(activity, titleView, artistView, artworkView)
+            val elapsedView = TextView(activity).apply {
+                applyDisplayStyle(activity, sizeSp = 32f)
+                bindAppearance(this) { it.setTextColor(colorTextStrong) }
+                setPadding(0, dp(12), 0, dp(6))
+            }
+            val progressBar = DottedProgressBarView(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(20)
+                )
+                bindAppearance(this) { it.invalidate() }
+            }
+            updatePlaybackProgress(selectedController, progressBar, elapsedView)
+            addView(elapsedView)
+            addView(progressBar)
+            artworkView.show(artworkBitmap, artworkUri, trackKey)
+            ColourEngineController.onMediaUpdated(
+                context = activity,
+                trackKey = trackKey,
+                bitmap = artworkBitmap,
+                uri = artworkUri,
+                isDark = isDarkTheme()
+            )
+            currentMedia = CurrentMediaBinding(activity, titleView, artistView, artworkView, progressBar, elapsedView)
         } else {
-            addView(bigText(activity, getString(
-                if (notificationAccessGranted) R.string.ui_media_no_music
-                else R.string.ui_media_no_player
-            )))
+            ColourEngineController.onMediaUpdated(
+                context = activity,
+                trackKey = null,
+                bitmap = null,
+                uri = null,
+                isDark = isDarkTheme()
+            )
+            addView(label(activity, getString(R.string.ui_current_media), colorTextMuted))
+            addView(TextView(activity).apply {
+                text = getString(
+                    if (notificationAccessGranted) R.string.ui_media_no_music
+                    else R.string.ui_media_no_player
+                )
+                applyDisplayStyle(activity, sizeSp = 32f)
+                bindAppearance(this) { it.setTextColor(colorTextStrong) }
+            })
         }
     }.apply { setTag(R.id.interaction_anchor, "media.current") }
     container.addView(current)
 
     if (selectedController != null) {
         container.addView(spacer(activity, 12))
-        container.addView(label(activity, getString(R.string.ui_active_players), colorTextMuted).apply {
+        container.addView(nothingSectionHeader(activity, getString(R.string.ui_active_players)).apply {
             setTag(R.id.interaction_anchor, "media.players.heading")
         })
         controllers.forEach { controller ->
@@ -166,6 +231,18 @@ internal fun createMediaPage(
         }
     }
     container.addView(action)
+    container.addView(secondaryActionButton(activity, "BLACK-SCREEN MODE") {
+        val currentTitle = pageState.selectedTitle.orEmpty()
+        val currentArtist = pageState.selectedArtist.orEmpty()
+        val meta = listOf(currentTitle, currentArtist).filter { it.isNotBlank() }.joinToString(" · ")
+        val intent = BlackScreenLyricsActivity.createIntent(
+            context = activity.activity,
+            currentLine = currentLyricsState().plainLyricsTitle?.ifBlank { null } ?: currentTitle.ifBlank { "No active lyrics" },
+            nextLine = "",
+            meta = meta
+        )
+        activity.startActivity(intent)
+    })
     val page = ResponsivePage(activity, container, "scroll.MEDIA.root")
     onBound?.invoke(MediaPageBinding(page, controllers.mapTo(mutableSetOf()) { it.packageName }, currentMedia, players))
     return page

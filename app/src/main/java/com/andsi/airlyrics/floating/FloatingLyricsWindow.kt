@@ -3,10 +3,13 @@ package com.andsi.airlyrics.floating
 import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
+import android.graphics.DashPathEffect
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Region
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -25,8 +28,10 @@ import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.color.AirColorUtils
 import com.andsi.airlyrics.core.model.FloatingLyricsLayout
 import com.andsi.airlyrics.core.model.FloatingLyricsStyle
+import com.andsi.airlyrics.core.model.FloatingLyricsTextSize
 import com.andsi.airlyrics.core.model.FloatingPosition
 import com.andsi.airlyrics.design.RotatingContentLayout
+import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.settings.store.FloatingLyricsFontStore
 import com.andsi.airlyrics.settings.store.FloatingLyricsStyleStore
 import kotlin.math.abs
@@ -36,6 +41,7 @@ internal class FloatingLyricsWindow(
     private val context: Context,
     private val windowAreaProvider: (() -> FloatingWindowArea)? = null,
     private val onPreviewStyleChanged: ((FloatingLyricsStyle, FloatingLyricsStyle) -> Unit)? = null,
+    private val onCloseRequested: (() -> Unit)? = null,
     private val onVisibilityChanged: (Boolean) -> Unit,
 ) {
     private val windowContext = if (Build.VERSION.SDK_INT >= 30) {
@@ -56,6 +62,23 @@ internal class FloatingLyricsWindow(
     private var geometry: FloatingWindowGeometry? = null
     private var gestureActive = false
     private var dragging = false
+    private var grabActive = false
+    private var grabStartX = 0
+    private var grabStartY = 0
+    var isEditMode = false
+        private set
+    private val layoutPrefs = context.getSharedPreferences("overlay_layout_prefs", Context.MODE_PRIVATE)
+    private var isVerticalStrip: Boolean
+        get() = layoutPrefs.getBoolean("is_vertical_strip", false)
+        set(value) { layoutPrefs.edit().putBoolean("is_vertical_strip", value).apply() }
+    private var stripEdge: StripEdge
+        get() = if (layoutPrefs.getString("strip_edge", "RIGHT") == "LEFT") StripEdge.LEFT else StripEdge.RIGHT
+        set(value) { layoutPrefs.edit().putString("strip_edge", value.name).apply() }
+    var stripVisibleLines: Int
+        get() = layoutPrefs.getInt("strip_visible_lines", 1).coerceIn(1, 3)
+        set(value) { layoutPrefs.edit().putInt("strip_visible_lines", value.coerceIn(1, 3)).apply() }
+    private var grabHandleWindow: GrabHandleWindow? = null
+    private var editToolbarWindow: OverlayEditToolbarWindow? = null
     private var layoutRefreshPosted = false
     private var remapPending = false
     private var areaRefreshPending = false
@@ -109,6 +132,12 @@ internal class FloatingLyricsWindow(
 
     fun onConfigurationChanged() {
         gestureActive = false
+        grabActive = false
+        isEditMode = false
+        grabHandleWindow?.hide()
+        grabHandleWindow = null
+        editToolbarWindow?.hide()
+        editToolbarWindow = null
         dragRelayoutPending = false
         scheduleLayout(remap = true, refreshArea = true)
     }
@@ -142,6 +171,9 @@ internal class FloatingLyricsWindow(
 
     val textView: TextView?
         get() = lyricsView
+
+    val verticalStripView: VerticalStripView?
+        get() = content?.strip
 
     val isVisible: Boolean
         get() = lyricsView != null
@@ -191,7 +223,10 @@ internal class FloatingLyricsWindow(
 
         return runCatching {
             val style = FloatingLyricsStyleStore.getStyle(context)
-            val frame = OverlayContent(view, style)
+            val strip = VerticalStripView(windowContext).apply {
+                visibility = if (isVerticalStrip) View.VISIBLE else View.GONE
+            }
+            val frame = OverlayContent(view, strip, style)
             content = frame
             overlayDialog = dialog
             position = FloatingLyricsStyleStore.getRelativePosition(context)
@@ -226,6 +261,8 @@ internal class FloatingLyricsWindow(
                 windowView.onApplyWindowInsets(insets)
             }
             root.requestApplyInsets()
+            ensureGrabHandle()
+            updateGrabHandlePosition()
             onVisibilityChanged(true)
             true
         }.getOrElse {
@@ -246,6 +283,12 @@ internal class FloatingLyricsWindow(
         view?.rootView?.setOnApplyWindowInsetsListener(null)
         view?.onWindowConfigurationChanged = null
         gestureActive = false
+        grabActive = false
+        isEditMode = false
+        grabHandleWindow?.hide()
+        grabHandleWindow = null
+        editToolbarWindow?.hide()
+        editToolbarWindow = null
         dragRelayoutPending = false
         dragInsetsRefreshPosted = false
         layoutRefreshPosted = false
@@ -313,17 +356,45 @@ internal class FloatingLyricsWindow(
     fun setLocked(locked: Boolean): Boolean {
         val previousLocked = FloatingLyricsStyleStore.isLocked(context)
         FloatingLyricsStyleStore.setLocked(context, locked)
+        grabHandleWindow?.locked = locked
+        grabHandleWindow?.refreshTheme()
+        editToolbarWindow?.apply {
+            isLocked = locked
+            applyTheme()
+        }
         val updated = updateWindowBehavior()
         if (!updated) FloatingLyricsStyleStore.setLocked(context, previousLocked)
         return updated
     }
 
     fun setClickThrough(clickThrough: Boolean): Boolean {
-        val previousClickThrough = FloatingLyricsStyleStore.isClickThrough(context)
-        FloatingLyricsStyleStore.setClickThrough(context, clickThrough)
+        FloatingLyricsStyleStore.setClickThrough(context, true)
+        return setEditMode(!clickThrough)
+    }
+
+    fun setEditMode(editMode: Boolean): Boolean {
+        if (isEditMode == editMode) return true
+        isEditMode = editMode
+        FloatingLyricsStyleStore.setClickThrough(context, !editMode)
+        content?.setOutlineState(grabActive = grabActive, editActive = editMode)
         val updated = updateWindowBehavior()
-        if (!updated) FloatingLyricsStyleStore.setClickThrough(context, previousClickThrough)
+        if (editMode) {
+            showEditToolbar()
+        } else {
+            editToolbarWindow?.hide()
+        }
         return updated
+    }
+
+    fun applyTheme(): Boolean {
+        val frame = content ?: return true
+        val ok = runCatching {
+            renderStyle(frame, frame.style, force = true)
+            true
+        }.getOrDefault(false)
+        grabHandleWindow?.refreshTheme()
+        editToolbarWindow?.applyTheme()
+        return ok
     }
 
     private fun handleTouch(view: View, event: MotionEvent): Boolean {
@@ -422,20 +493,21 @@ internal class FloatingLyricsWindow(
         if (fontChanged) {
             FloatingLyricsFontStore.applyTypeface(view, style.fontFamily, style.fontWeight, style.customFontId)
         }
-        if (previous?.textColor != style.textColor) view.setTextColor(style.textColor)
+        val theme = ThemeStateHolder.current()
+        val activeTextColor = theme.overlayActiveLyric
+        if (force || previous?.textColor != style.textColor || view.currentTextColor != activeTextColor) {
+            view.setTextColor(activeTextColor)
+        }
         if (previous?.gravity != style.gravity) {
             view.gravity = style.gravity
             view.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
         }
-        val textAlpha = Color.alpha(style.textColor)
-        if (previous?.shadowRadius != style.shadowRadius ||
-            previous.shadowColor != style.shadowColor || Color.alpha(previous.textColor) != textAlpha
-        ) {
-            if (style.shadowRadius > 0f) {
-                view.setShadowLayer(style.shadowRadius, 0f, 0f, AirColorUtils.multiplyAlpha(style.shadowColor, textAlpha))
-            } else {
-                view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
-            }
+        val textAlpha = Color.alpha(activeTextColor)
+        if (!style.backgroundEnabled) {
+            val haloRadius = if (style.shadowRadius > 0f) style.shadowRadius else 4f * windowContext.resources.displayMetrics.density
+            view.setShadowLayer(haloRadius, 0f, 0f, AirColorUtils.multiplyAlpha(theme.overlayHalo, textAlpha))
+        } else {
+            view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
         val glowChanged = previous?.glow != style.glow
         if (glowChanged) view.updateLyricsGlow(style.glow)
@@ -444,16 +516,23 @@ internal class FloatingLyricsWindow(
         val layoutChanged = previousLayout != layout
         if (layoutChanged) applyWindowLayout(frame, layout)
 
+        frame.lyrics.visibility = if (isVerticalStrip) View.GONE else View.VISIBLE
+        frame.strip.visibility = if (isVerticalStrip) View.VISIBLE else View.GONE
+        frame.strip.edge = stripEdge
+        frame.strip.panelMode = style.backgroundEnabled
+        frame.strip.panelAlpha = style.backgroundAlpha
+        frame.strip.textSizeSp = style.textSizeSp
+
         val backgroundPlacementChanged =
             previous?.backgroundEnabled != style.backgroundEnabled || previousLayout?.isAxisAligned != layout.isAxisAligned
-        if (backgroundPlacementChanged ||
-            (style.backgroundEnabled && (previous.backgroundColor != style.backgroundColor ||
-                previous.backgroundAlpha != style.backgroundAlpha || previousLayout.cornerRadiusDp != layout.cornerRadiusDp))
+        if (force || backgroundPlacementChanged ||
+            (style.backgroundEnabled && (previous?.backgroundColor != style.backgroundColor ||
+                previous.backgroundAlpha != style.backgroundAlpha || previousLayout?.cornerRadiusDp != layout.cornerRadiusDp))
         ) {
             applyBackground(frame)
         }
-        if (backgroundPlacementChanged || previous.backgroundBlurPercent != style.backgroundBlurPercent ||
-            previousLayout.cornerRadiusDp != layout.cornerRadiusDp
+        if (backgroundPlacementChanged || previous?.backgroundBlurPercent != style.backgroundBlurPercent ||
+            previousLayout?.cornerRadiusDp != layout.cornerRadiusDp
         ) {
             applyBackgroundBlur(frame)
         }
@@ -462,21 +541,31 @@ internal class FloatingLyricsWindow(
 
     private fun applyWindowLayout(frame: OverlayContent, layout: FloatingLyricsLayout) {
         frame.layout = layout
-        if (frame.rotationDegrees != layout.rotationDegrees) {
+        val targetRotation = if (isVerticalStrip) 0 else layout.rotationDegrees
+        if (frame.rotationDegrees != targetRotation) {
             gestureActive = false
-            frame.rotationDegrees = layout.rotationDegrees
+            frame.rotationDegrees = targetRotation
         }
-        val horizontal = dp(layout.paddingHorizontalDp)
-        val vertical = dp(layout.paddingVerticalDp)
+        val horizontal = if (isVerticalStrip) 0 else dp(layout.paddingHorizontalDp)
+        val vertical = if (isVerticalStrip) 0 else dp(layout.paddingVerticalDp)
         frame.lyrics.setPadding(horizontal, vertical, horizontal, vertical)
     }
 
     private fun applyBackground(frame: OverlayContent) {
         val style = frame.style
-        val background = if (style.backgroundEnabled) {
+        val theme = ThemeStateHolder.current()
+        val density = windowContext.resources.displayMetrics.density
+        val background = if (style.backgroundEnabled && !isVerticalStrip) {
             GradientDrawable().apply {
-                cornerRadius = dp(frame.layout.cornerRadiusDp).toFloat()
-                setColor(AirColorUtils.withAlpha(style.backgroundColor, style.backgroundAlpha))
+                val radiusDp = if (frame.layout.cornerRadiusDp > 0) frame.layout.cornerRadiusDp else 20
+                cornerRadius = dp(radiusDp).toFloat()
+                val panelColor = if (style.backgroundAlpha in 1..255) {
+                    AirColorUtils.withAlpha(theme.overlayPanelBg, style.backgroundAlpha)
+                } else {
+                    theme.overlayPanelBg
+                }
+                setColor(panelColor)
+                setStroke((1f * density).roundToInt().coerceAtLeast(1), theme.overlayPanelOutline)
             }
         } else null
         val window = overlayDialog?.window
@@ -550,6 +639,10 @@ internal class FloatingLyricsWindow(
     ): Boolean {
         if (!applyGeometry(frame, p, next, remap)) return false
         windowManager.updateViewLayout(frame.rootView, p)
+        updateGrabHandlePosition()
+        if (isEditMode) {
+            editToolbarWindow?.show(p.x, p.y, p.width, p.height)
+        }
         return true
     }
 
@@ -575,6 +668,19 @@ internal class FloatingLyricsWindow(
     }
 
     private fun measureGeometry(frame: OverlayContent, area: FloatingWindowArea): FloatingWindowGeometry {
+        if (isVerticalStrip) {
+            val stripWidth = dp(36 * stripVisibleLines).coerceIn(dp(36), area.width / 2)
+            val stripHeight = (area.height * 0.6f).roundToInt().coerceIn(dp(120), area.height)
+            frame.strip.measure(
+                View.MeasureSpec.makeMeasureSpec(stripWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(stripHeight, View.MeasureSpec.EXACTLY)
+            )
+            frame.measure(
+                View.MeasureSpec.makeMeasureSpec(stripWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(stripHeight, View.MeasureSpec.EXACTLY)
+            )
+            return FloatingWindowGeometry(area, stripWidth, stripHeight)
+        }
         val width = FloatingWindowGeometry.width(
             area.width, frame.layout.maxWidthPercent
         )
@@ -616,7 +722,20 @@ internal class FloatingLyricsWindow(
         val migrated = if (positionUsesLegacyBasis && saved != null) positionBasis.rebaseLegacyPosition(saved) else null
         if (migrated != null && view.isAttachedToWindow) saveRelativePosition(migrated)
         val relative = migrated ?: saved ?: initialPosition(view, positionBasis)
-        val (x, y) = if (remap || areaChanged || migrated != null) {
+        val (x, y) = if (isVerticalStrip) {
+            val inset = dp(6)
+            val stripX = if (stripEdge == StripEdge.RIGHT) {
+                (area.width - next.width - inset).coerceAtLeast(0)
+            } else {
+                inset.coerceAtMost((area.width - next.width).coerceAtLeast(0))
+            }
+            val stripY = if (remap || areaChanged) {
+                ((area.height - next.height) / 2).coerceAtLeast(0)
+            } else {
+                next.clampY(p.y)
+            }
+            stripX to stripY
+        } else if (remap || areaChanged || migrated != null) {
             next.coordinates(relative)
         } else next.clampX(p.x) to next.clampY(p.y)
         val fitChanged = if (Build.VERSION.SDK_INT >= 30 && p.fitInsetsTypes != area.fitInsetsTypes) {
@@ -654,11 +773,148 @@ internal class FloatingLyricsWindow(
         if (Build.VERSION.SDK_INT >= 31) {
             flags = flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         }
-        return if (FloatingLyricsStyleStore.isClickThrough(context)) {
-            flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        } else {
+        // Two touch-through modes only: lyrics window is always touch-through except in Edit state.
+        return if (isEditMode) {
             flags
+        } else {
+            flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
+    }
+
+    private fun ensureGrabHandle() {
+        if (grabHandleWindow != null) return
+        val handle = GrabHandleWindow(
+            context = windowContext,
+            windowManager = windowManager,
+            onDragStart = {
+                val p = params ?: return@GrabHandleWindow
+                grabActive = true
+                grabStartX = p.x
+                grabStartY = p.y
+                content?.setOutlineState(grabActive = true, editActive = isEditMode)
+                content?.animate()?.scaleX(1.02f)?.scaleY(1.02f)?.setDuration(120)?.start()
+            },
+            onDragMove = { dx, dy ->
+                moveOverlayBy(dx, dy)
+            },
+            onDragEnd = {
+                grabActive = false
+                content?.setOutlineState(grabActive = false, editActive = isEditMode)
+                content?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start()
+                params?.let(::saveDraggedPosition)
+            },
+            onDragCancel = {
+                grabActive = false
+                content?.setOutlineState(grabActive = false, editActive = isEditMode)
+                content?.animate()?.scaleX(1f)?.scaleY(1f)?.setDuration(120)?.start()
+                val p = params ?: return@GrabHandleWindow
+                val frame = content ?: return@GrabHandleWindow
+                p.x = grabStartX
+                p.y = grabStartY
+                runCatching { windowManager.updateViewLayout(frame.rootView, p) }
+                updateGrabHandlePosition()
+            },
+            onDoubleTapEdit = {
+                setEditMode(!isEditMode)
+            }
+        ).apply {
+            locked = FloatingLyricsStyleStore.isLocked(this@FloatingLyricsWindow.context)
+        }
+        grabHandleWindow = handle
+    }
+
+    private fun moveOverlayBy(dx: Int, dy: Int) {
+        val p = params ?: return
+        val frame = content ?: return
+        val bounds = geometry ?: return
+        val nx = bounds.clampX(p.x + dx)
+        val ny = bounds.clampY(p.y + dy)
+        if (nx != p.x || ny != p.y) {
+            p.x = nx
+            p.y = ny
+            runCatching { windowManager.updateViewLayout(frame.rootView, p) }
+            updateGrabHandlePosition()
+            if (isEditMode) {
+                editToolbarWindow?.show(p.x, p.y, p.width, p.height)
+            }
+        }
+    }
+
+    private fun updateGrabHandlePosition() {
+        val handle = grabHandleWindow ?: return
+        val p = params ?: return
+        val g = geometry ?: return
+        val hSize = handle.handleSizePx
+        val hx: Int
+        val hy: Int
+        if (isVerticalStrip) {
+            hx = if (stripEdge == StripEdge.RIGHT) p.x - hSize else p.x + g.width
+            hy = p.y + (g.height - hSize) / 2
+        } else {
+            hx = if (p.x + g.width + hSize <= g.area.width) p.x + g.width else (p.x - hSize).coerceAtLeast(0)
+            hy = p.y + (g.height - hSize) / 2
+        }
+        handle.show(hx, hy)
+    }
+
+    private fun showEditToolbar() {
+        val p = params ?: return
+        val g = geometry ?: return
+        val toolbar = editToolbarWindow ?: OverlayEditToolbarWindow(
+            context = windowContext,
+            windowManager = windowManager,
+            onMoveBy = { dx, dy -> moveOverlayBy(dx, dy) },
+            onMoveEnd = { params?.let(::saveDraggedPosition) },
+            onResizeStep = { deltaSize, deltaLines ->
+                if (deltaSize != 0) {
+                    val current = FloatingLyricsStyleStore.getStyle(context).textSizeSp
+                    val next = (current + deltaSize * 2f).coerceIn(12f, 36f)
+                    FloatingLyricsStyleStore.setTextSize(context, next)
+                    applyStyle()
+                }
+                if (deltaLines != 0 && isVerticalStrip) {
+                    stripVisibleLines = (stripVisibleLines + deltaLines).coerceIn(1, 3)
+                    scheduleLayout(remap = true, refreshArea = true)
+                }
+            },
+            onToggleOrientation = {
+                isVerticalStrip = !isVerticalStrip
+                editToolbarWindow?.isVertical = isVerticalStrip
+                editToolbarWindow?.applyTheme()
+                applyStyle()
+                scheduleLayout(remap = true, refreshArea = true)
+            },
+            onToggleSide = {
+                if (isVerticalStrip) {
+                    stripEdge = if (stripEdge == StripEdge.RIGHT) StripEdge.LEFT else StripEdge.RIGHT
+                    applyStyle()
+                    scheduleLayout(remap = true, refreshArea = true)
+                } else {
+                    val current = FloatingLyricsStyleStore.getStyle(context)
+                    val nextGravity = when (current.gravity and Gravity.HORIZONTAL_GRAVITY_MASK) {
+                        Gravity.START, Gravity.LEFT -> Gravity.CENTER
+                        Gravity.CENTER_HORIZONTAL -> Gravity.END
+                        else -> Gravity.START
+                    }
+                    FloatingLyricsStyleStore.setGravity(context, nextGravity)
+                    applyStyle()
+                }
+            },
+            onToggleLock = {
+                setLocked(!FloatingLyricsStyleStore.isLocked(context))
+            },
+            onClose = {
+                setEditMode(false)
+                onCloseRequested?.invoke() ?: hide()
+            },
+            onDone = {
+                setEditMode(false)
+            }
+        ).also { editToolbarWindow = it }
+
+        toolbar.isVertical = isVerticalStrip
+        toolbar.isLocked = FloatingLyricsStyleStore.isLocked(context)
+        toolbar.show(p.x, p.y, p.width.coerceAtLeast(g.width), p.height.coerceAtLeast(g.height))
     }
 
     private fun dp(value: Int): Int {
@@ -667,10 +923,44 @@ internal class FloatingLyricsWindow(
 
     private class OverlayContent(
         val lyrics: FloatingLyricsTextView,
+        val strip: VerticalStripView,
         var savedStyle: FloatingLyricsStyle,
     ) : RotatingContentLayout(lyrics) {
         var style = savedStyle
         var layout = style.layout
+        private var grabActiveOutline = false
+        private var editActiveOutline = false
+        private val outlineRect = RectF()
+        private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * resources.displayMetrics.density
+            val dash = 4f * resources.displayMetrics.density
+            pathEffect = DashPathEffect(floatArrayOf(dash, dash), 0f)
+        }
+
+        init {
+            addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            setWillNotDraw(false)
+        }
+
+        fun setOutlineState(grabActive: Boolean, editActive: Boolean) {
+            if (grabActiveOutline == grabActive && editActiveOutline == editActive) return
+            grabActiveOutline = grabActive
+            editActiveOutline = editActive
+            invalidate()
+        }
+
+        override fun dispatchDraw(canvas: android.graphics.Canvas) {
+            super.dispatchDraw(canvas)
+            if (grabActiveOutline || editActiveOutline) {
+                val density = resources.displayMetrics.density
+                val inset = 1f * density
+                outlineRect.set(inset, inset, width - inset, height - inset)
+                outlinePaint.color = ThemeStateHolder.current().accent
+                val r = 20f * density
+                canvas.drawRoundRect(outlineRect, r, r, outlinePaint)
+            }
+        }
 
         private val origin = IntArray(2)
         private val outline = Path()

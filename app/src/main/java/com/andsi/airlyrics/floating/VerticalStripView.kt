@@ -29,6 +29,11 @@ class VerticalStripView(context: Context) : View(context) {
             field = value
             invalidate()
         }
+    var panelAlpha: Int = 204
+        set(value) {
+            field = value.coerceIn(0, 255)
+            invalidate()
+        }
     var lines: List<String> = emptyList()
         set(value) {
             field = value
@@ -64,7 +69,13 @@ class VerticalStripView(context: Context) : View(context) {
         if (panelMode) {
             val radius = 18f * density
             panelRect.set(0f, 0f, w, h)
-            panelPaint.color = theme.overlayPanelBg
+            val baseBg = theme.overlayPanelBg
+            panelPaint.color = android.graphics.Color.argb(
+                panelAlpha,
+                android.graphics.Color.red(baseBg),
+                android.graphics.Color.green(baseBg),
+                android.graphics.Color.blue(baseBg)
+            )
             outlinePaint.color = theme.overlayPanelOutline
             canvas.drawRoundRect(panelRect, radius, radius, panelPaint)
             canvas.drawRoundRect(panelRect, radius, radius, outlinePaint)

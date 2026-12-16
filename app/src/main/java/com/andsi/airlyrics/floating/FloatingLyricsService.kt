@@ -2,12 +2,17 @@ package com.andsi.airlyrics.floating
 
 import com.andsi.airlyrics.lyrics.LyricsSearchCoordinator
 import com.andsi.airlyrics.core.model.SongIdentity
+import android.app.Activity
+import android.app.Application
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.res.Configuration
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioManager
+import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -16,12 +21,11 @@ import androidx.core.content.ContextCompat
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.color.AirColorUtils
 import com.andsi.airlyrics.core.model.LyricsSettings
+import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.displayscope.DisplayScopeBlockReason
 import com.andsi.airlyrics.displayscope.DisplayScopeMonitor
 import com.andsi.airlyrics.feedback.AirFeedback
 import com.andsi.airlyrics.feedback.ToastAirFeedback
-import com.andsi.airlyrics.i18n.LocalizedServiceContext
-import com.andsi.airlyrics.i18n.LanguageChangedBroadcast
 import com.andsi.airlyrics.lyrics.LyricsChangedBroadcast
 import com.andsi.airlyrics.lyrics.LyricsLookupCancellationToken
 import com.andsi.airlyrics.lyrics.LyricsLookupRunner
@@ -35,6 +39,14 @@ import com.andsi.airlyrics.media.model.CurrentMediaInfo
 import com.andsi.airlyrics.settings.store.AppSettingsStore
 import com.andsi.airlyrics.settings.store.FloatingLyricsStyleStore
 import com.andsi.airlyrics.settings.store.LyricsSettingsStore
+import com.andsi.airlyrics.settings.store.QuickFloatingStore
+import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsActivity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 
 open class FloatingLyricsService : Service() {
     internal lateinit var windowController: FloatingLyricsWindow
@@ -50,6 +62,9 @@ open class FloatingLyricsService : Service() {
     internal val lyricsView
         get() = if (::windowController.isInitialized) windowController.textView else null
 
+    internal val verticalStripView
+        get() = if (::windowController.isInitialized) windowController.verticalStripView else null
+
     private val renderedStyle
         get() = if (::windowController.isInitialized) windowController.renderedStyle else null
 
@@ -58,6 +73,7 @@ open class FloatingLyricsService : Service() {
     internal val playbackClock = PlaybackClock(SystemClock::uptimeMillis)
     internal val renderer = FloatingLyricsRenderer(
         textViewProvider = { lyricsView },
+        verticalStripProvider = { verticalStripView },
         playbackClock = playbackClock,
         contentModeProvider = { LyricsSettingsStore.getContentDisplayMode(this) },
         scriptPreferenceProvider = { LyricsSettingsStore.getScriptPreference(this) },
@@ -66,10 +82,10 @@ open class FloatingLyricsService : Service() {
         wordByWordAnimationModeProvider = { LyricsSettingsStore.getWordByWordAnimationMode(this) },
         wordByWordLyricsEnabledProvider = { LyricsSettingsStore.isWordByWordLyricsEnabled(this) },
         wordByWordHighlightColorProvider = {
-            val style = renderedStyle ?: FloatingLyricsStyleStore.getStyle(this)
+            val theme = ThemeStateHolder.current()
             AirColorUtils.multiplyAlpha(
-                style.wordByWordHighlightColor,
-                Color.alpha(style.textColor)
+                theme.overlaySungWords,
+                Color.alpha(theme.overlayActiveLyric)
             )
         },
         noTranslationTextProvider = { getString(R.string.ui_no_translation_for_this_lyric) },
@@ -129,6 +145,46 @@ open class FloatingLyricsService : Service() {
     internal var displayScopeMonitor: DisplayScopeMonitor? = null
     internal var mediaRestoreAttempt = 0
     internal val mediaSnapshotGate = MediaSnapshotGate()
+    internal var isBlackScreenLyricsActive = false
+        private set
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var audioModeListener: AudioManager.OnModeChangedListener? = null
+    private val activityLifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+        override fun onActivityStarted(activity: Activity) = Unit
+        override fun onActivityResumed(activity: Activity) {
+            if (activity is BlackScreenLyricsActivity && !isBlackScreenLyricsActive) {
+                isBlackScreenLyricsActive = true
+                syncHandler.post { reevaluateAutoHide() }
+            }
+        }
+        override fun onActivityPaused(activity: Activity) {
+            if (activity is BlackScreenLyricsActivity && isBlackScreenLyricsActive) {
+                isBlackScreenLyricsActive = false
+                syncHandler.post { reevaluateAutoHide() }
+            }
+        }
+        override fun onActivityStopped(activity: Activity) {
+            if (activity is BlackScreenLyricsActivity && isBlackScreenLyricsActive) {
+                isBlackScreenLyricsActive = false
+                syncHandler.post { reevaluateAutoHide() }
+            }
+        }
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+        override fun onActivityDestroyed(activity: Activity) {
+            if (activity is BlackScreenLyricsActivity && isBlackScreenLyricsActive) {
+                isBlackScreenLyricsActive = false
+                syncHandler.post { reevaluateAutoHide() }
+            }
+        }
+    }
+
+    internal fun isAudioCallActive(): Boolean {
+        val audioManager = getSystemService(AudioManager::class.java) ?: return false
+        return audioManager.mode == AudioManager.MODE_IN_CALL ||
+            audioManager.mode == AudioManager.MODE_IN_COMMUNICATION ||
+            audioManager.mode == AudioManager.MODE_RINGTONE
+    }
 
     internal val syncRunnable = object : Runnable {
         override fun run() {
@@ -149,6 +205,7 @@ open class FloatingLyricsService : Service() {
 
     internal val currentMediaRefreshRunnable = Runnable {
         refreshSelectedCurrentMediaInfo()
+        reevaluateAutoHide()
         scheduleSelectedCurrentMediaInfoRefresh()
     }
 
@@ -169,30 +226,8 @@ open class FloatingLyricsService : Service() {
         }
     }
 
-    private var localizedContentLanguageTags: String? = null
-
-    private val languageChangedReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            refreshLocalizedContent()
-        }
-    }
-
-    private fun refreshLocalizedContent() {
-        val languageTags = resources.configuration.locales.toLanguageTags()
-        if (languageTags == localizedContentLanguageTags) return
-        localizedContentLanguageTags = languageTags
-        if (feedbackDelegate.isInitialized()) feedback.dismiss()
-        renderer.refresh()
-        refreshQuickControls()
-    }
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LocalizedServiceContext.wrap(newBase))
-    }
-
     override fun onCreate() {
         super.onCreate()
-        localizedContentLanguageTags = resources.configuration.locales.toLanguageTags()
 
         selectedSourcePackage = MediaSourceStore.getSelectedPackage(this)
         displayScopeMonitor = DisplayScopeMonitor(this, ::applyDisplayScopeSnapshot)
@@ -205,6 +240,10 @@ open class FloatingLyricsService : Service() {
                 ) {
                     renderer.refresh(preserveTextAnimation = true)
                 }
+            },
+            onCloseRequested = {
+                QuickFloatingStore.setDesiredVisible(this, false)
+                hideLyrics()
             },
         ) { visible ->
             if (!visible) {
@@ -221,12 +260,23 @@ open class FloatingLyricsService : Service() {
         startForeground(FloatingServiceNotification.NOTIFICATION_ID, FloatingServiceNotification.create(this, currentQuickControlState()))
         registerMediaReceiver()
         registerLyricsChangedReceiver()
-        ContextCompat.registerReceiver(
-            this,
-            languageChangedReceiver,
-            LanguageChangedBroadcast.filter(),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
+        application?.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
+        if (Build.VERSION.SDK_INT >= 31) {
+            val audioManager = getSystemService(AudioManager::class.java)
+            val listener = AudioManager.OnModeChangedListener {
+                syncHandler.post { reevaluateAutoHide() }
+            }
+            audioModeListener = listener
+            runCatching { audioManager?.addOnModeChangedListener(mainExecutor, listener) }
+        }
+        serviceScope.launch {
+            ThemeStateHolder.state.collectLatest {
+                if (::windowController.isInitialized) {
+                    windowController.applyTheme()
+                    renderer.refresh(preserveTextAnimation = true)
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -272,11 +322,19 @@ open class FloatingLyricsService : Service() {
         super.onConfigurationChanged(newConfig)
         if (::windowController.isInitialized) {
             windowController.onConfigurationChanged()
-            refreshLocalizedContent()
         }
     }
 
     override fun onDestroy() {
+        serviceScope.cancel()
+        runCatching { application?.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks) }
+        if (Build.VERSION.SDK_INT >= 31) {
+            val listener = audioModeListener
+            audioModeListener = null
+            if (listener != null) {
+                runCatching { getSystemService(AudioManager::class.java)?.removeOnModeChangedListener(listener) }
+            }
+        }
         stylePreviewObservation?.close()
         stylePreviewObservation = null
         manualSearchObservation?.close()
@@ -293,7 +351,6 @@ open class FloatingLyricsService : Service() {
         lyricsLookupRunner.shutdown()
         runCatching { unregisterReceiver(mediaReceiver) }
         runCatching { unregisterReceiver(lyricsChangedReceiver) }
-        runCatching { unregisterReceiver(languageChangedReceiver) }
         if (::windowController.isInitialized) {
             windowController.hide(notifyVisibilityChanged = false)
         }

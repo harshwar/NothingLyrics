@@ -13,16 +13,26 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.view.doOnPreDraw
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.ui.model.MainUiHost
 import com.andsi.airlyrics.ui.components.bigText
+import com.andsi.airlyrics.ui.components.card
 import com.andsi.airlyrics.ui.components.enableSoftPressFeedback
+import com.andsi.airlyrics.ui.components.label
+import com.andsi.airlyrics.ui.components.normalText
+import com.andsi.airlyrics.ui.components.nothingDottedDivider
 import com.andsi.airlyrics.ui.components.playTinyPulse
 import com.andsi.airlyrics.ui.components.scroll
-import com.andsi.airlyrics.ui.theme.colorAccentText
-import com.andsi.airlyrics.ui.theme.colorAccentSoft
+import com.andsi.airlyrics.ui.components.secondaryActionButton
+import com.andsi.airlyrics.ui.theme.applyCaptionStyle
+import com.andsi.airlyrics.ui.theme.applyDisplayStyle
+import com.andsi.airlyrics.ui.theme.bindAppearance
+import com.andsi.airlyrics.ui.theme.colorStroke
 import com.andsi.airlyrics.ui.theme.colorSurfaceLight
+import com.andsi.airlyrics.ui.theme.colorTextMuted
+import com.andsi.airlyrics.ui.theme.colorTextStrong
 import com.andsi.airlyrics.design.tokens.AirUiTokens
 
 
@@ -35,6 +45,16 @@ internal fun createAboutSettingsPage(activity: MainUiHost, animateChildren: Bool
     val aboutHeader = aboutLogoHeader()
     container.addView(settingsBackHeader(getString(R.string.ui_about)))
     container.addView(aboutHeader)
+    container.addView(card(activity) {
+        addView(label(activity, "CREDITS & LICENSES", colorTextMuted))
+        addView(bigText(activity, "Nothing Lyrics"))
+        addView(normalText(activity, "Based on AirLyrics (MIT License)."))
+        addView(nothingDottedDivider(activity))
+        addView(normalText(activity, "Fonts: Geist Sans, Doto, Space Mono (SIL Open Font License 1.1). Icons: Material Symbols Outlined (Apache 2.0)."))
+        addView(secondaryActionButton(activity, "AIRLYRICS ON GITHUB") {
+            openUrl("https://github.com/AirLyrics/AirLyrics")
+        })
+    })
     val page = scroll(activity, container, animateChildren = false)
     if (animateChildren) {
         revealAboutContent(page, aboutHeader.getChildAt(1), aboutHeader.getChildAt(2))
@@ -122,9 +142,12 @@ private fun MainUiHost.aboutLogoHeader(): LinearLayout {
             layoutParams = LinearLayout.LayoutParams(dp(AboutTokens.LOGO_SIZE_DP), dp(AboutTokens.LOGO_SIZE_DP))
         })
 
-        addView(bigText(activity, getString(R.string.app_name)).apply {
+        addView(TextView(activity).apply {
+            text = "nothing lyrics"
+            applyDisplayStyle(activity, sizeSp = 32f)
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(AirUiTokens.Space.Xl), 0, 0)
+            bindAppearance(this) { it.setTextColor(colorTextStrong) }
         })
 
         addView(LinearLayout(activity).apply {
@@ -136,7 +159,9 @@ private fun MainUiHost.aboutLogoHeader(): LinearLayout {
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
 
-            addView(com.andsi.airlyrics.ui.components.statusPill(activity, getAppVersionName(), playing = true), LinearLayout.LayoutParams(
+            addView(com.andsi.airlyrics.ui.components.statusPill(activity, "v${getAppVersionName()}", playing = true).apply {
+                applyCaptionStyle(activity, sizeSp = 11f, uppercase = true)
+            }, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
@@ -151,10 +176,20 @@ private fun MainUiHost.aboutLogoHeader(): LinearLayout {
 private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     return FrameLayout(activity).apply {
         layoutParams = LinearLayout.LayoutParams(dp(AboutTokens.GITHUB_BUTTON_WIDTH_DP), dp(AboutTokens.GITHUB_BUTTON_HEIGHT_DP))
-        background = GradientDrawable().apply {
+        val bg = GradientDrawable().apply {
             cornerRadius = dp(AirUiTokens.Radius.Pill).toFloat()
-            setColor(colorSurfaceLight)
-            setStroke(dp(AirUiTokens.Stroke.Hairline), colorAccentSoft)
+        }
+        background = bg
+        val icon = ImageView(activity).apply {
+            setImageResource(R.drawable.ic_air_github)
+            scaleType = ImageView.ScaleType.CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(AboutTokens.GITHUB_ICON_SIZE_DP), dp(AboutTokens.GITHUB_ICON_SIZE_DP), Gravity.CENTER)
+            contentDescription = "GitHub"
+        }
+        bindAppearance(this) {
+            bg.setColor(colorSurfaceLight)
+            bg.setStroke(dp(AirUiTokens.Stroke.Hairline), colorStroke)
+            icon.setColorFilter(colorTextStrong)
         }
         isClickable = true
         isFocusable = true
@@ -164,12 +199,6 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
             openUrl("https://github.com/AirLyrics/AirLyrics")
         }
 
-        addView(ImageView(activity).apply {
-            setImageResource(R.drawable.ic_air_github)
-            setColorFilter(colorAccentText)
-            scaleType = ImageView.ScaleType.CENTER
-            layoutParams = FrameLayout.LayoutParams(dp(AboutTokens.GITHUB_ICON_SIZE_DP), dp(AboutTokens.GITHUB_ICON_SIZE_DP), Gravity.CENTER)
-            contentDescription = "GitHub"
-        })
+        addView(icon)
     }
 }

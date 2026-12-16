@@ -228,7 +228,7 @@ internal class FloatingColorPanelContent(
         listOf("R", "G", "B").forEachIndexed { channel, name ->
             val initial = channelValue(currentColor(), channel)
             val row = SettingsSliderRow(host, name, initial.toString(), compact = true)
-            row.seekBar.setTag(R.id.interaction_anchor, "floating.color.rgb.$name")
+            row.dottedSlider.setTag(R.id.interaction_anchor, "floating.color.rgb.$name")
             val preview = edits.sliderPreview()
             row.bindRange(
                 initial, min = 0, max = 255, format = Int::toString,

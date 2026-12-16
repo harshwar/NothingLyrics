@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -12,6 +13,7 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.WindowInsets
 import android.view.WindowManager
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import kotlin.math.hypot
@@ -27,7 +29,7 @@ internal class GrabHandleWindow(
     private val onDoubleTapEdit: () -> Unit
 ) {
     private val density = context.resources.displayMetrics.density
-    private val sizePx = (48 * density).toInt()
+    val handleSizePx = (48 * density).toInt()
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val handler = Handler(Looper.getMainLooper())
 
@@ -35,6 +37,7 @@ internal class GrabHandleWindow(
     var locked: Boolean = false
     var fadeWhenIdle: Boolean = true
     private var attached = false
+    private var dragging = false
 
     private val handleView = object : View(context) {
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -65,7 +68,6 @@ internal class GrabHandleWindow(
         var downY = 0f
         var lastRawX = 0f
         var lastRawY = 0f
-        var dragging = false
         var lastTapTime = 0L
 
         val longPressRunnable = Runnable {
@@ -142,8 +144,8 @@ internal class GrabHandleWindow(
     }
 
     private val params = WindowManager.LayoutParams(
-        sizePx,
-        sizePx,
+        handleSizePx,
+        handleSizePx,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
@@ -151,9 +153,16 @@ internal class GrabHandleWindow(
         gravity = Gravity.TOP or Gravity.START
     }
 
+    private val externalIdleFade = Runnable {
+        if (fadeWhenIdle && !dragging) {
+            handleView.animate().alpha(0.25f).setDuration(200).start()
+        }
+    }
+
     fun show(x: Int, y: Int) {
-        params.x = x
-        params.y = y
+        val (clampedX, clampedY) = clampOutsideGestureInsets(x, y)
+        params.x = clampedX
+        params.y = clampedY
         if (!attached) {
             runCatching {
                 windowManager.addView(handleView, params)
@@ -163,6 +172,38 @@ internal class GrabHandleWindow(
             runCatching { windowManager.updateViewLayout(handleView, params) }
         }
         handleView.invalidate()
+        handler.removeCallbacks(externalIdleFade)
+        if (fadeWhenIdle) {
+            handler.postDelayed(externalIdleFade, 3000L)
+        } else {
+            handleView.alpha = 1f
+        }
+    }
+
+    fun refreshTheme() {
+        if (attached) handleView.invalidate()
+    }
+
+    private fun clampOutsideGestureInsets(x: Int, y: Int): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val metrics = windowManager.currentWindowMetrics
+            val bounds = metrics.bounds
+            val gestureInsets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemGestures() or WindowInsets.Type.displayCutout()
+            )
+            val sysInsets = metrics.windowInsets.getInsetsIgnoringVisibility(
+                WindowInsets.Type.systemBars()
+            )
+            val minX = (bounds.left + maxOf(gestureInsets.left, sysInsets.left)).coerceAtMost(bounds.right - handleSizePx)
+            val maxX = (bounds.right - maxOf(gestureInsets.right, sysInsets.right) - handleSizePx).coerceAtLeast(minX)
+            val minY = (bounds.top + maxOf(gestureInsets.top, sysInsets.top)).coerceAtMost(bounds.bottom - handleSizePx)
+            val maxY = (bounds.bottom - maxOf(gestureInsets.bottom, sysInsets.bottom) - handleSizePx).coerceAtLeast(minY)
+            return x.coerceIn(minX, maxX) to y.coerceIn(minY, maxY)
+        }
+        val dm = context.resources.displayMetrics
+        val maxX = (dm.widthPixels - handleSizePx).coerceAtLeast(0)
+        val maxY = (dm.heightPixels - handleSizePx).coerceAtLeast(0)
+        return x.coerceIn(0, maxX) to y.coerceIn(0, maxY)
     }
 
     fun hide() {

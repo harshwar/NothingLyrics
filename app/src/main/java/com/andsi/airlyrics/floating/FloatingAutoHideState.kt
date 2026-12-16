@@ -2,7 +2,9 @@ package com.andsi.airlyrics.floating
 
 internal enum class AutoHideReason {
     PAUSED,
-    LYRICS_UNAVAILABLE
+    LYRICS_UNAVAILABLE,
+    ACTIVE_CALL,
+    BLACK_SCREEN
 }
 
 internal enum class LyricsAvailability {
@@ -17,6 +19,8 @@ internal data class AutoHideConditions(
     val isPlaying: Boolean?,
     val hideWhenPaused: Boolean,
     val hideWhenLyricsUnavailable: Boolean,
+    val isCallActive: Boolean = false,
+    val isBlackScreenActive: Boolean = false,
 )
 
 internal class FloatingAutoHideState(private val uptimeMillis: () -> Long) {
@@ -26,15 +30,20 @@ internal class FloatingAutoHideState(private val uptimeMillis: () -> Long) {
     private var suppressedLyricsKey: PlaybackLyricsKey? = null
     private var lyricsKey: PlaybackLyricsKey? = null
 
+    private var callActive = false
+    private var blackScreenActive = false
+
     var lyricsAvailability = LyricsAvailability.UNKNOWN
         private set
 
-    val shouldHide: Boolean get() = pause.active || unavailable.active
+    val shouldHide: Boolean get() = pause.active || unavailable.active || callActive || blackScreenActive
 
     val activeReasons: Set<AutoHideReason>
         get() = buildSet {
             if (pause.active) add(AutoHideReason.PAUSED)
             if (unavailable.active) add(AutoHideReason.LYRICS_UNAVAILABLE)
+            if (callActive) add(AutoHideReason.ACTIVE_CALL)
+            if (blackScreenActive) add(AutoHideReason.BLACK_SCREEN)
         }
 
     val nextDeadlineUptimeMs: Long?
@@ -47,8 +56,17 @@ internal class FloatingAutoHideState(private val uptimeMillis: () -> Long) {
     }
 
     fun evaluate(conditions: AutoHideConditions) {
-        if (!conditions.desiredVisible || (conditions.isPlaying == null)) {
+        if (!conditions.desiredVisible) {
             resetVisibility()
+            return
+        }
+        callActive = conditions.isCallActive
+        blackScreenActive = conditions.isBlackScreenActive
+        if (conditions.isPlaying == null) {
+            pause.reset()
+            unavailable.reset()
+            pauseSuppressed = false
+            suppressedLyricsKey = null
             return
         }
 
@@ -92,6 +110,8 @@ internal class FloatingAutoHideState(private val uptimeMillis: () -> Long) {
         unavailable.reset()
         pauseSuppressed = false
         suppressedLyricsKey = null
+        callActive = false
+        blackScreenActive = false
     }
 
     private class DelayedHide(private val delayMs: Long) {
@@ -118,5 +138,5 @@ internal class FloatingAutoHideState(private val uptimeMillis: () -> Long) {
     }
 }
 
-internal const val AUTO_HIDE_WHEN_PAUSED_DELAY_MS = 400L
+internal const val AUTO_HIDE_WHEN_PAUSED_DELAY_MS = 10_000L
 internal const val AUTO_HIDE_WHEN_LYRICS_UNAVAILABLE_DELAY_MS = 3_000L

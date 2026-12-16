@@ -49,7 +49,6 @@ import com.andsi.airlyrics.core.model.LyricsSearchSource
 import com.andsi.airlyrics.core.model.ThemeAccent
 import com.andsi.airlyrics.design.tokens.AirUiTokens
 import com.andsi.airlyrics.displayscope.DisplayScopeCapability
-import com.andsi.airlyrics.i18n.LanguageSettingsStore
 import com.andsi.airlyrics.i18n.lyrics.localizedLocalLyricsMeta
 import com.andsi.airlyrics.i18n.lyrics.localizedLocalLyricsSubtitle
 import com.andsi.airlyrics.i18n.lyrics.localizedLocalLyricsType
@@ -590,36 +589,18 @@ internal class MainActivityUiHost(
 
     override fun languageSettingsState(): LanguageSettingsUiState {
         return LanguageSettingsUiState(
-            displayName = LanguageSettingsStore.currentDisplayName(this),
-            currentMode = LanguageSettingsStore.getMode(this),
+            displayName = getString(R.string.ui_english),
+            currentMode = "en",
             options = listOf(
                 LanguageOptionUiItem(
-                    mode = LanguageSettingsStore.MODE_SYSTEM,
-                    title = getString(R.string.ui_follow_system)
-                ),
-                LanguageOptionUiItem(
-                    mode = LanguageSettingsStore.MODE_ZH_CN,
-                    title = getString(R.string.ui_chinese_simplified)
-                ),
-                LanguageOptionUiItem(
-                    mode = LanguageSettingsStore.MODE_ZH_TW,
-                    title = getString(R.string.ui_chinese_traditional)
-                ),
-                LanguageOptionUiItem(
-                    mode = LanguageSettingsStore.MODE_EN,
+                    mode = "en",
                     title = getString(R.string.ui_english)
-                ),
-                LanguageOptionUiItem(
-                    mode = LanguageSettingsStore.MODE_ES,
-                    title = getString(R.string.ui_spanish)
                 )
             )
         )
     }
 
-    override fun setLanguageMode(mode: String) {
-        LanguageSettingsStore.setMode(this, mode)
-    }
+    override fun setLanguageMode(mode: String) = Unit
 
     override fun areStatusPopupsMuted(): Boolean = AppSettingsStore.areStatusPopupsMuted(this)
 

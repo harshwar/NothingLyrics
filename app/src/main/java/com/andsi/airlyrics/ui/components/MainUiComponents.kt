@@ -17,10 +17,16 @@ import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
 import com.andsi.airlyrics.core.model.ButtonStyle
 import com.andsi.airlyrics.ui.model.MainUiHost
+import com.andsi.airlyrics.ui.theme.applyBodyStyle
+import com.andsi.airlyrics.ui.theme.applyCaptionStyle
+import com.andsi.airlyrics.ui.theme.applyLabelStyle
+import com.andsi.airlyrics.ui.theme.applyTitleStyle
 import com.andsi.airlyrics.ui.theme.bindAppearance
 import com.andsi.airlyrics.ui.theme.colorAccent
 import com.andsi.airlyrics.ui.theme.colorCard
 import com.andsi.airlyrics.ui.theme.colorOnAccent
+import com.andsi.airlyrics.ui.theme.colorOnPrimaryFill
+import com.andsi.airlyrics.ui.theme.colorPrimaryFill
 import com.andsi.airlyrics.ui.theme.colorStroke
 import com.andsi.airlyrics.ui.theme.colorSurfaceLight
 import com.andsi.airlyrics.ui.theme.colorText
@@ -65,8 +71,7 @@ internal fun sectionTitle(activity: MainUiHost, title: String): View = with(acti
         setPadding(0, 0, 0, dp(AirUiTokens.Space.Xl))
         addView(TextView(activity).apply {
             text = title
-            textSize = AirUiTokens.TextSize.PageTitle
-            typeface = Typeface.DEFAULT_BOLD
+            applyTitleStyle(activity, sizeSp = 28f, bold = false)
             bindAppearance(this) { it.setTextColor(colorTextStrong) }
         })
     }
@@ -82,7 +87,7 @@ internal fun card(activity: MainUiHost, content: LinearLayout.() -> Unit): Linea
         )
         params.setMargins(0, 0, 0, dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs))
         layoutParams = params
-        elevation = dp(AirUiTokens.Space.Xxs).toFloat()
+        elevation = 0f
         background = GradientDrawable().apply {
             cornerRadius = dp(AirUiTokens.Radius.Card).toFloat()
             setColor(colorCard)
@@ -102,8 +107,7 @@ internal fun actionButton(activity: MainUiHost, text: String, onClick: () -> Uni
     return TextView(this).apply {
         this.text = text
         gravity = Gravity.CENTER
-        textSize = AirUiTokens.TextSize.Button
-        typeface = Typeface.DEFAULT_BOLD
+        applyLabelStyle(activity, uppercase = true, sizeSp = 12f)
         minimumHeight = dp(AirUiTokens.Layout.IconTouchSize)
         setPadding(dp(AirUiTokens.Space.ButtonH), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.ButtonH), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs))
         val params = LinearLayout.LayoutParams(
@@ -112,7 +116,29 @@ internal fun actionButton(activity: MainUiHost, text: String, onClick: () -> Uni
         )
         params.setMargins(0, dp(AirUiTokens.Space.Xxl), 0, 0)
         layoutParams = params
-        activity.styleAirTonalButton(this, AirTonalButtonTone.PRIMARY)
+        activity.styleAirTonalButton(this, AirTonalButtonTone.PRIMARY, radiusDp = AirUiTokens.Radius.Pill)
+        enableSoftPressFeedback(AirUiTokens.Motion.DefaultPressScale)
+        setOnClickListener {
+            onClick()
+            playTinyPulse(this)
+        }
+    }
+}
+
+internal fun secondaryActionButton(activity: MainUiHost, text: String, onClick: () -> Unit): TextView = with(activity) secondaryActionButton@ {
+    return TextView(this).apply {
+        this.text = text
+        gravity = Gravity.CENTER
+        applyLabelStyle(activity, uppercase = true, sizeSp = 12f)
+        minimumHeight = dp(AirUiTokens.Layout.IconTouchSize)
+        setPadding(dp(AirUiTokens.Space.ButtonH), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.ButtonH), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs))
+        val params = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        params.setMargins(0, dp(AirUiTokens.Space.Lg), 0, 0)
+        layoutParams = params
+        activity.styleAirTonalButton(this, AirTonalButtonTone.DEFAULT, radiusDp = AirUiTokens.Radius.Pill)
         enableSoftPressFeedback(AirUiTokens.Motion.DefaultPressScale)
         setOnClickListener {
             onClick()
@@ -125,8 +151,7 @@ internal fun dangerActionButton(activity: MainUiHost, text: String, onClick: () 
     return TextView(this).apply {
         this.text = text
         gravity = Gravity.CENTER
-        textSize = AirUiTokens.TextSize.Button
-        typeface = Typeface.DEFAULT_BOLD
+        applyLabelStyle(activity, uppercase = true, sizeSp = 12f)
         minimumHeight = dp(AirUiTokens.Layout.IconTouchSize)
         setPadding(
             dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs),
@@ -141,11 +166,7 @@ internal fun dangerActionButton(activity: MainUiHost, text: String, onClick: () 
         activity.styleAirTonalButton(
             this,
             AirTonalButtonTone.DANGER,
-            radiusDp = if (activity.buttonStyle() == ButtonStyle.SOLID) {
-                AirUiTokens.Radius.Pill
-            } else {
-                AirUiTokens.Radius.Md
-            }
+            radiusDp = AirUiTokens.Radius.Pill
         )
         enableSoftPressFeedback(AirUiTokens.Motion.DefaultPressScale)
         setOnClickListener {
@@ -162,11 +183,10 @@ internal fun horizontalButtons(activity: MainUiHost, vararg buttons: Pair<String
             addView(TextView(activity).apply {
                 text = pair.first
                 gravity = Gravity.CENTER
-                textSize = AirUiTokens.TextSize.Button
-                typeface = Typeface.DEFAULT_BOLD
+                applyLabelStyle(activity, uppercase = true, sizeSp = 12f)
                 minimumHeight = dp(AirUiTokens.Layout.IconTouchSize)
                 setPadding(dp(AirUiTokens.Space.Xl), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.Xl), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs))
-                activity.styleAirTonalButton(this, AirTonalButtonTone.PRIMARY)
+                activity.styleAirTonalButton(this, AirTonalButtonTone.PRIMARY, radiusDp = AirUiTokens.Radius.Pill)
                 enableSoftPressFeedback(AirUiTokens.Motion.OptionPressScale)
                 setOnClickListener {
                     pair.second()
@@ -186,12 +206,12 @@ internal fun settingRow(
 ): View = with(activity) settingRow@ {
     val labelView = TextView(activity).apply {
         text = name
-        textSize = AirUiTokens.TextSize.Button
+        applyBodyStyle(activity, sizeSp = 16f)
         bindAppearance(this) { it.setTextColor(colorTextStrong) }
     }
     val valueView = TextView(activity).apply {
         text = value
-        textSize = AirUiTokens.TextSize.Body
+        applyBodyStyle(activity, sizeSp = 14f)
         bindAppearance(this) { it.setTextColor(colorText) }
         gravity = Gravity.START
         if (valuePolicy == TextDisplayPolicy.SingleLineSummary) bindReadOnlyText(this, name)
@@ -218,7 +238,7 @@ internal fun settingSwitch(
 ): SwitchCompat = with(activity) settingSwitch@ {
     return SwitchCompat(this).apply {
         this.text = text
-        textSize = AirUiTokens.TextSize.Button
+        applyBodyStyle(activity, sizeSp = 16f)
         bindAppearance(this) { it.setTextColor(colorTextStrong) }
         isChecked = checked
         applyAirThemeTint(activity)
@@ -236,8 +256,7 @@ internal fun settingSwitch(
 internal fun statusPill(activity: MainUiHost, text: String, playing: Boolean): TextView  = with(activity) statusPill@ {
     return TextView(this).apply {
         this.text = text
-        textSize = AirUiTokens.TextSize.BodySmall
-        setTextColor(if (playing) colorOnAccent else colorTextMuted)
+        applyLabelStyle(activity, uppercase = true, sizeSp = 11f)
         setPadding(dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.Lg), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.Lg))
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -245,9 +264,20 @@ internal fun statusPill(activity: MainUiHost, text: String, playing: Boolean): T
         )
         params.setMargins(0, dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), 0, 0)
         layoutParams = params
-        background = GradientDrawable().apply {
+        val bg = GradientDrawable().apply {
             cornerRadius = dp(AirUiTokens.Radius.Pill).toFloat()
-            setColor(if (playing) colorAccent else colorSurfaceLight)
+        }
+        background = bg
+        bindAppearance(this) {
+            if (playing) {
+                bg.setColor(colorPrimaryFill)
+                bg.setStroke(dp(1), colorPrimaryFill)
+                it.setTextColor(colorOnPrimaryFill)
+            } else {
+                bg.setColor(colorSurfaceLight)
+                bg.setStroke(dp(1), colorStroke)
+                it.setTextColor(colorTextMuted)
+            }
         }
     }
 }
@@ -255,8 +285,7 @@ internal fun statusPill(activity: MainUiHost, text: String, playing: Boolean): T
 internal fun label(activity: MainUiHost, text: String, color: Int): TextView  = with(activity) label@ {
     return TextView(this).apply {
         this.text = text
-        textSize = AirUiTokens.TextSize.BodySmall
-        typeface = Typeface.DEFAULT_BOLD
+        applyLabelStyle(activity, uppercase = true, sizeSp = 12f)
         setTextColor(color)
         setPadding(0, 0, 0, dp(AirUiTokens.Space.Xl))
     }
@@ -265,8 +294,7 @@ internal fun label(activity: MainUiHost, text: String, color: Int): TextView  = 
 internal fun bigText(activity: MainUiHost, text: String): TextView  = with(activity) bigText@ {
     return TextView(this).apply {
         this.text = text
-        textSize = AirUiTokens.TextSize.Title
-        typeface = Typeface.DEFAULT_BOLD
+        applyTitleStyle(activity, sizeSp = 20f, bold = false)
         bindAppearance(this) { it.setTextColor(colorTextStrong) }
     }
 }
@@ -274,7 +302,7 @@ internal fun bigText(activity: MainUiHost, text: String): TextView  = with(activ
 internal fun normalText(activity: MainUiHost, text: String): TextView  = with(activity) normalText@ {
     return TextView(this).apply {
         this.text = text
-        textSize = AirUiTokens.TextSize.Body
+        applyBodyStyle(activity, sizeSp = 14f)
         bindAppearance(this) { it.setTextColor(colorText) }
         setPadding(0, dp(AirUiTokens.Space.Md), 0, 0)
     }
@@ -283,7 +311,7 @@ internal fun normalText(activity: MainUiHost, text: String): TextView  = with(ac
 internal fun smallHint(activity: MainUiHost, text: String): TextView  = with(activity) smallHint@ {
     return TextView(this).apply {
         this.text = text
-        textSize = AirUiTokens.TextSize.BodySmall
+        applyCaptionStyle(activity, sizeSp = 11f, uppercase = false)
         bindAppearance(this) { it.setTextColor(colorTextMuted) }
         setPadding(0, dp(AirUiTokens.Space.Xl), 0, 0)
     }

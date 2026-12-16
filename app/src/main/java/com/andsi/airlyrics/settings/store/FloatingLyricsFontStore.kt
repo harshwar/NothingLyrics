@@ -12,7 +12,6 @@ import android.util.AtomicFile
 import android.util.LruCache
 import android.widget.TextView
 import androidx.annotation.RequiresApi
-import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.TypefaceCompat
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.FloatingFont
@@ -359,15 +358,6 @@ object FloatingLyricsFontStore {
         val entry = font(context, id) ?: return weightedSystemTypeface(
             context, Typeface.DEFAULT, FloatingLyricsFontWeight.normalize(fontWeight)
         )
-        if (entry.source == FloatingFontSource.DOWNLOAD && !entry.available) {
-            val resource = when (entry.family) {
-                FloatingLyricsFontFamily.ROUNDED -> R.font.font_preview_swei_gothic_sc
-                FloatingLyricsFontFamily.HANDWRITING -> R.font.font_preview_wenkai
-                else -> error("Not a downloadable preview")
-            }
-            return weightedSystemTypeface(context, requireNotNull(ResourcesCompat.getFont(context, resource)),
-                FloatingLyricsFontWeight.normalize(fontWeight))
-        }
         return resolveTypeface(context, entry.family, fontWeight,
             entry.id.takeIf { entry.source == FloatingFontSource.IMPORTED })
     }

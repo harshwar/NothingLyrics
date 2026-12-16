@@ -5,15 +5,22 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.View
 import android.view.animation.PathInterpolator
-import androidx.core.graphics.ColorUtils
+import androidx.lifecycle.lifecycleScope
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.ButtonStyle
 import com.andsi.airlyrics.core.model.ThemeAccent
+import com.andsi.airlyrics.design.theme.NothingPalette
+import com.andsi.airlyrics.design.theme.ThemeState
+import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.design.tokens.AirUiTokens
 import com.andsi.airlyrics.ui.model.MainUiHost
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import java.util.WeakHashMap
 
 internal data class AppearanceFrame(
+    val themeState: ThemeState,
     val palette: AirLyricsPalette,
     val accentText: Int,
     val darkFraction: Float,
@@ -25,8 +32,9 @@ internal data class AppearanceFrame(
     fun interpolate(to: AppearanceFrame, fraction: Float): AppearanceFrame {
         val t = fraction.coerceIn(0f, 1f)
         return AppearanceFrame(
+            if (t >= 0.5f) to.themeState else themeState,
             palette.interpolate(to.palette, t),
-            ColorUtils.blendARGB(accentText, to.accentText, t),
+            androidx.core.graphics.ColorUtils.blendARGB(accentText, to.accentText, t),
             darkFraction + (to.darkFraction - darkFraction) * t,
             solidButtonFraction + (to.solidButtonFraction - solidButtonFraction) * t,
             (accentSelection.keys + to.accentSelection.keys).associateWith { accent ->
@@ -37,24 +45,31 @@ internal data class AppearanceFrame(
     }
 
     companion object {
-        fun resolve(host: MainUiHost): AppearanceFrame {
+        fun resolve(host: MainUiHost, state: ThemeState = ThemeStateHolder.current()): AppearanceFrame {
             val dark = host.isDarkTheme()
+            val resolvedState = if (state.isDark == dark) {
+                state
+            } else {
+                val cfg = ColourEnginePreferences.load(host, dark)
+                NothingPalette.fixed(dark, cfg.accentSource)
+            }
             val accent = host.themeAccent()
-            val palette = AirLyricsTheme.palette(dark, accent)
+            val palette = AirLyricsPalette.fromThemeState(resolvedState)
             return AppearanceFrame(
-                palette,
-                if (dark) palette.accent else ColorUtils.blendARGB(palette.accent, palette.textStrong, 0.6f),
-                if (dark) 1f else 0f,
-                if (host.buttonStyle() == ButtonStyle.SOLID) 1f else 0f,
-                mapOf(accent to 1f),
+                themeState = resolvedState,
+                palette = palette,
+                accentText = resolvedState.accentText,
+                darkFraction = if (resolvedState.isDark) 1f else 0f,
+                solidButtonFraction = if (host.buttonStyle() == ButtonStyle.SOLID) 1f else 0f,
+                accentSelection = mapOf(accent to 1f),
             )
         }
     }
 }
 
 /**
- * Recolors mounted Views in place. Each View owns its callback and this registry holds only
- * weak keys, so closures may safely capture their header. No layout or tree rebuild per frame.
+ * Recolors mounted Views in place. Reads ThemeStateHolder.state and updates bound views
+ * whenever ThemeState transitions.
  */
 internal class AppearanceTransition(private val host: MainUiHost) {
     var frame = AppearanceFrame.resolve(host)
@@ -63,6 +78,24 @@ internal class AppearanceTransition(private val host: MainUiHost) {
     private var animator: ValueAnimator? = null
     val isAnimating: Boolean get() = animator != null
     private val bindings = WeakHashMap<View, Unit>()
+    private var themeObserverJob: Job? = null
+
+    init {
+        val initialDark = host.isDarkTheme()
+        if (ThemeStateHolder.current().isDark != initialDark) {
+            ColourEngineController.reapplyConfig(host, initialDark, immediate = true)
+        }
+        themeObserverJob = host.activity.lifecycleScope.launch {
+            ThemeStateHolder.state.collectLatest { state ->
+                val next = AppearanceFrame.resolve(host, state)
+                if (next != frame) {
+                    frame = next
+                    destination = next
+                    refresh()
+                }
+            }
+        }
+    }
 
     fun <V : View> bind(view: V, update: (V) -> Unit) {
         @Suppress("UNCHECKED_CAST")
@@ -76,6 +109,7 @@ internal class AppearanceTransition(private val host: MainUiHost) {
         animate: Boolean,
         durationMs: Long = AirUiTokens.Motion.ThemeColorChangeMs,
     ) {
+        ColourEngineController.reapplyConfig(host, host.isDarkTheme(), immediate = !animate)
         val target = AppearanceFrame.resolve(host)
         if (target == destination && animator != null) {
             refresh()
@@ -91,7 +125,7 @@ internal class AppearanceTransition(private val host: MainUiHost) {
         }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs
-            interpolator = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
+            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
             addUpdateListener {
                 frame = from.interpolate(target, it.animatedValue as Float)
                 refresh()
@@ -124,6 +158,8 @@ internal class AppearanceTransition(private val host: MainUiHost) {
     }
 
     fun dispose() {
+        themeObserverJob?.cancel()
+        themeObserverJob = null
         cancel()
         bindings.clear()
     }

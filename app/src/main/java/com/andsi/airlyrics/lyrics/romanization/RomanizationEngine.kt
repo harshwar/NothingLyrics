@@ -2,8 +2,27 @@ package com.andsi.airlyrics.lyrics.romanization
 
 import android.util.LruCache
 import java.security.MessageDigest
+import java.text.Normalizer
 
-enum class RomanizationScript { LATIN, JAPANESE, KOREAN, CHINESE, DEVANAGARI, GUJARATI, CYRILLIC, OTHER }
+enum class RomanizationScript {
+    LATIN,
+    JAPANESE,
+    KOREAN,
+    CHINESE,
+    DEVANAGARI,
+    GUJARATI,
+    GURMUKHI,
+    BENGALI,
+    TAMIL,
+    TELUGU,
+    KANNADA,
+    MALAYALAM,
+    ODIA,
+    URDU,
+    CYRILLIC,
+    OTHER
+}
+
 enum class IndicStyle { CASUAL, ACADEMIC }
 enum class RussianStyle { SIMPLIFIED, ISO9 }
 enum class CapitalizationMode { AS_SOURCE, SENTENCE, LOWER, UPPER, TITLE }
@@ -32,6 +51,14 @@ object RomanizationEngine {
         var hasHangul = false
         var hasDevanagari = false
         var hasGujarati = false
+        var hasGurmukhi = false
+        var hasBengali = false
+        var hasOdia = false
+        var hasTamil = false
+        var hasTelugu = false
+        var hasKannada = false
+        var hasMalayalam = false
+        var hasUrdu = false
         var hasCyrillic = false
 
         for (ch in text) {
@@ -39,8 +66,16 @@ object RomanizationEngine {
                 in 0x3040..0x30FF -> hasKana = true
                 in 0x4E00..0x9FFF, in 0x3400..0x4DBF -> hasHan = true
                 in 0xAC00..0xD7AF, in 0x1100..0x11FF -> hasHangul = true
-                in 0x0900..0x097F -> hasDevanagari = true
+                in 0x0900..0x097F, in 0xA8E0..0xA8FF -> hasDevanagari = true
+                in 0x0980..0x09FF -> hasBengali = true
+                in 0x0A00..0x0A7F -> hasGurmukhi = true
                 in 0x0A80..0x0AFF -> hasGujarati = true
+                in 0x0B00..0x0B7F -> hasOdia = true
+                in 0x0B80..0x0BFF -> hasTamil = true
+                in 0x0C00..0x0C7F -> hasTelugu = true
+                in 0x0C80..0x0CFF -> hasKannada = true
+                in 0x0D00..0x0D7F -> hasMalayalam = true
+                in 0x0600..0x06FF, in 0x0750..0x077F, in 0xFB50..0xFDFF, in 0xFE70..0xFEFF -> hasUrdu = true
                 in 0x0400..0x04FF -> hasCyrillic = true
             }
         }
@@ -49,7 +84,15 @@ object RomanizationEngine {
             hasHangul -> RomanizationScript.KOREAN
             hasHan -> if (languageHint?.startsWith("ja") == true) RomanizationScript.JAPANESE else RomanizationScript.CHINESE
             hasDevanagari -> RomanizationScript.DEVANAGARI
+            hasGurmukhi -> RomanizationScript.GURMUKHI
             hasGujarati -> RomanizationScript.GUJARATI
+            hasBengali -> RomanizationScript.BENGALI
+            hasTamil -> RomanizationScript.TAMIL
+            hasTelugu -> RomanizationScript.TELUGU
+            hasKannada -> RomanizationScript.KANNADA
+            hasMalayalam -> RomanizationScript.MALAYALAM
+            hasOdia -> RomanizationScript.ODIA
+            hasUrdu -> RomanizationScript.URDU
             hasCyrillic -> RomanizationScript.CYRILLIC
             text.any { it.code > 127 && Character.isLetter(it) } -> RomanizationScript.OTHER
             else -> RomanizationScript.LATIN
@@ -69,13 +112,24 @@ object RomanizationEngine {
             RomanizationScript.KOREAN -> romanizeKorean(text)
             RomanizationScript.JAPANESE -> romanizeJapanese(text, options.japaneseParticlesAsPronounced)
             RomanizationScript.CYRILLIC -> romanizeCyrillic(text, options.russianStyle)
-            RomanizationScript.DEVANAGARI -> romanizeDevanagari(text, options.indicStyle)
-            RomanizationScript.GUJARATI -> romanizeGujarati(text, options.indicStyle)
+            RomanizationScript.DEVANAGARI -> romanizeIndic(text, DEVANAGARI_SPEC, options.indicStyle)
+            RomanizationScript.GURMUKHI -> romanizeIndic(text, GURMUKHI_SPEC, options.indicStyle)
+            RomanizationScript.GUJARATI -> romanizeIndic(text, GUJARATI_SPEC, options.indicStyle)
+            RomanizationScript.BENGALI -> romanizeIndic(text, BENGALI_SPEC, options.indicStyle)
+            RomanizationScript.TAMIL -> romanizeIndic(text, TAMIL_SPEC, options.indicStyle)
+            RomanizationScript.TELUGU -> romanizeIndic(text, TELUGU_SPEC, options.indicStyle)
+            RomanizationScript.KANNADA -> romanizeIndic(text, KANNADA_SPEC, options.indicStyle)
+            RomanizationScript.MALAYALAM -> romanizeIndic(text, MALAYALAM_SPEC, options.indicStyle)
+            RomanizationScript.ODIA -> romanizeIndic(text, ODIA_SPEC, options.indicStyle)
+            RomanizationScript.URDU -> romanizeUrdu(text, options.indicStyle)
             RomanizationScript.CHINESE -> romanizeChineseFallback(text)
             else -> text
         }
-        val formatted = applyCapitalization(raw, options.capitalization)
-        val approx = script == RomanizationScript.CHINESE || script == RomanizationScript.JAPANESE && text.any { it.code in 0x4E00..0x9FFF }
+        val withDiacritics = if (options.diacritics) raw else stripDiacritics(raw)
+        val formatted = applyCapitalization(withDiacritics, options.capitalization)
+        val approx = script == RomanizationScript.CHINESE ||
+            script == RomanizationScript.URDU ||
+            (script == RomanizationScript.JAPANESE && text.any { it.code in 0x4E00..0x9FFF })
         return RomanizationResult(formatted, script, approximate = approx).also { cache.put(key, it) }
     }
 
@@ -153,63 +207,326 @@ object RomanizationEngine {
         return sb.toString()
     }
 
-    private fun romanizeDevanagari(text: String, style: IndicStyle): String =
-        romanizeIndic(text, 0x0900, DEVANAGARI_CONSONANTS, DEVANAGARI_VOWELS, DEVANAGARI_MATRAS, style)
+    private data class IndicGlyph(val casual: String, val academic: String)
 
-    private fun romanizeGujarati(text: String, style: IndicStyle): String =
-        romanizeIndic(text, 0x0A80, GUJARATI_CONSONANTS, GUJARATI_VOWELS, GUJARATI_MATRAS, style)
+    private data class IndicScriptSpec(
+        val blockStart: Int,
+        val virama: Int,
+        val nukta: Int?,
+        val anusvara: Int,
+        val chandrabindu: Int?,
+        val visarga: Int,
+        val addak: Int? = null,
+        val tippi: Int? = null,
+        val casualInherent: String = "a",
+        val academicInherent: String = "a",
+        val supportsSchwaDeletion: Boolean = true,
+        val casualAnusvara: String = "n",
+        val academicAnusvara: String = "ṁ",
+        val consonants: Map<Int, IndicGlyph>,
+        val vowels: Map<Int, IndicGlyph>,
+        val matras: Map<Int, IndicGlyph>,
+        val nuktaConsonants: Map<Int, IndicGlyph> = emptyMap(),
+        val specialChars: Map<Int, IndicGlyph> = emptyMap(),
+        val vowelBearers: Set<Int> = emptySet()
+    )
 
-    private fun romanizeIndic(
-        text: String,
-        blockStart: Int,
-        consonants: Map<Int, String>,
-        vowels: Map<Int, String>,
-        matras: Map<Int, String>,
-        style: IndicStyle
-    ): String {
-        val virama = blockStart + 0x4D
-        val anusvara = blockStart + 0x02
-        val chandrabindu = blockStart + 0x01
-        val visarga = blockStart + 0x03
-        val nukta = blockStart + 0x3C
-
-        val sb = StringBuilder(text.length * 2)
+    private fun romanizeIndic(text: String, spec: IndicScriptSpec, style: IndicStyle): String {
+        val out = StringBuilder(text.length * 2)
         var i = 0
         while (i < text.length) {
-            val code = text[i].code
-            val cons = consonants[code]
-            if (cons != null) {
-                var c = cons
+            val ch = text[i]
+            if (isIndicScriptChar(ch.code, spec)) {
+                var end = i + 1
+                while (end < text.length && isIndicScriptChar(text[end].code, spec)) {
+                    end++
+                }
+                appendIndicWord(text.substring(i, end), spec, style, out)
+                i = end
+            } else {
+                out.append(ch)
+                i++
+            }
+        }
+        return out.toString()
+    }
+
+    private fun isIndicScriptChar(code: Int, spec: IndicScriptSpec): Boolean =
+        code in spec.blockStart..(spec.blockStart + 0x7F) ||
+            (spec.blockStart == 0x0900 && code in 0xA8E0..0xA8FF)
+
+    private fun appendIndicWord(
+        word: String,
+        spec: IndicScriptSpec,
+        style: IndicStyle,
+        out: StringBuilder
+    ) {
+        data class Syllable(
+            val text: String,
+            val isConsonant: Boolean,
+            val hasBareSchwa: Boolean,
+            val precededByVirama: Boolean,
+            val hasNasalMark: Boolean,
+            val isMatraLongAa: Boolean = false,
+            val isMatraLongEe: Boolean = false
+        )
+
+        val units = mutableListOf<Syllable>()
+        var i = 0
+        var geminateNext = false
+        var prevHadVirama = false
+
+        while (i < word.length) {
+            val code = word[i].code
+
+            if (spec.addak != null && code == spec.addak) {
+                geminateNext = true
+                i++
+                continue
+            }
+
+            val special = spec.specialChars[code]
+            if (special != null) {
+                val glyph = if (style == IndicStyle.ACADEMIC) special.academic else special.casual
+                units += Syllable(glyph, isConsonant = false, hasBareSchwa = false, precededByVirama = false, hasNasalMark = false)
+                prevHadVirama = false
+                geminateNext = false
+                i++
+                continue
+            }
+
+            // Gurmukhi vowel bearers (ੲ, ੳ) + matra
+            if (code in spec.vowelBearers && i + 1 < word.length && spec.matras.containsKey(word[i + 1].code)) {
+                val matra = spec.matras[word[i + 1].code]!!
+                val glyph = if (style == IndicStyle.ACADEMIC) matra.academic else matra.casual
+                units += Syllable(glyph, isConsonant = false, hasBareSchwa = false, precededByVirama = false, hasNasalMark = false)
+                prevHadVirama = false
+                geminateNext = false
+                i += 2
+                continue
+            }
+
+            val baseCons = spec.consonants[code]
+            if (baseCons != null) {
                 var j = i + 1
-                if (text.getOrNull(j)?.code == nukta) {
-                    c = NUKTA_MAP[c] ?: c
+                var consGlyph = baseCons
+                if (spec.nukta != null && word.getOrNull(j)?.code == spec.nukta) {
+                    consGlyph = spec.nuktaConsonants[code] ?: baseCons
                     j++
                 }
-                val nextCode = text.getOrNull(j)?.code
+                var consStr = if (style == IndicStyle.ACADEMIC) consGlyph.academic else consGlyph.casual
+                if (geminateNext && consStr.isNotEmpty()) {
+                    consStr = consStr[0] + consStr
+                    geminateNext = false
+                }
+
+                val nextCode = word.getOrNull(j)?.code
                 when {
-                    nextCode == virama -> {
-                        sb.append(c)
+                    nextCode == spec.virama -> {
+                        units += Syllable(consStr, isConsonant = true, hasBareSchwa = false, precededByVirama = prevHadVirama, hasNasalMark = false)
+                        prevHadVirama = true
                         i = j + 1
                     }
-                    nextCode != null && matras.containsKey(nextCode) -> {
-                        sb.append(c).append(matras[nextCode])
+                    nextCode != null && spec.matras.containsKey(nextCode) -> {
+                        val matra = spec.matras[nextCode]!!
+                        val matraStr = if (style == IndicStyle.ACADEMIC) matra.academic else matra.casual
+                        val isAa = style == IndicStyle.CASUAL && nextCode == spec.blockStart + 0x3E
+                        val isEe = style == IndicStyle.CASUAL && nextCode == spec.blockStart + 0x40
+                        units += Syllable(
+                            consStr + matraStr,
+                            isConsonant = true,
+                            hasBareSchwa = false,
+                            precededByVirama = prevHadVirama,
+                            hasNasalMark = false,
+                            isMatraLongAa = isAa,
+                            isMatraLongEe = isEe
+                        )
+                        prevHadVirama = false
                         i = j + 1
                     }
                     else -> {
-                        // Schwa deletion: omit inherent 'a' at word-final position
-                        val isWordEnd = nextCode == null || !Character.isLetter(text[j])
-                        sb.append(c)
-                        if (!isWordEnd) sb.append('a')
+                        units += Syllable(consStr, isConsonant = true, hasBareSchwa = true, precededByVirama = prevHadVirama, hasNasalMark = false)
+                        prevHadVirama = false
                         i = j
                     }
                 }
                 continue
             }
-            when (code) {
-                in vowels -> sb.append(vowels[code])
-                anusvara, chandrabindu -> sb.append(if (style == IndicStyle.ACADEMIC) "ṃ" else "n")
-                visarga -> sb.append("h")
-                else -> sb.append(text[i])
+
+            val vowel = spec.vowels[code]
+            if (vowel != null) {
+                val glyph = if (style == IndicStyle.ACADEMIC) vowel.academic else vowel.casual
+                units += Syllable(glyph, isConsonant = false, hasBareSchwa = false, precededByVirama = false, hasNasalMark = false)
+                prevHadVirama = false
+                geminateNext = false
+                i++
+                continue
+            }
+
+            if (code == spec.anusvara || code == spec.chandrabindu || code == spec.tippi) {
+                val nasal = if (style == IndicStyle.ACADEMIC) {
+                    spec.academicAnusvara
+                } else {
+                    val nextUnitStart = findNextConsonantRoman(word, i + 1, spec)
+                    if (nextUnitStart != null && nextUnitStart in LABIAL_INITIALS) "m" else spec.casualAnusvara
+                }
+                units += Syllable(nasal, isConsonant = false, hasBareSchwa = false, precededByVirama = false, hasNasalMark = true)
+                prevHadVirama = false
+                i++
+                continue
+            }
+
+            if (code == spec.visarga) {
+                val v = if (style == IndicStyle.ACADEMIC) "ḥ" else "h"
+                units += Syllable(v, isConsonant = false, hasBareSchwa = false, precededByVirama = false, hasNasalMark = false)
+                prevHadVirama = false
+                i++
+                continue
+            }
+
+            val matra = spec.matras[code]
+            if (matra != null) {
+                val m = if (style == IndicStyle.ACADEMIC) matra.academic else matra.casual
+                units += Syllable(m, isConsonant = false, hasBareSchwa = false, precededByVirama = false, hasNasalMark = false)
+            } else if (code != spec.nukta && code != spec.virama) {
+                units += Syllable(word[i].toString(), isConsonant = false, hasBareSchwa = false, precededByVirama = false, hasNasalMark = false)
+            }
+            prevHadVirama = false
+            i++
+        }
+
+        // Determine schwa retention right-to-left for Indo-Aryan scripts in Casual mode.
+        val keepSchwa = BooleanArray(units.size) { idx -> units[idx].hasBareSchwa }
+        if (style == IndicStyle.CASUAL && spec.supportsSchwaDeletion) {
+            val consonantCount = units.count { it.isConsonant }
+            var nextHasVowel = false
+            for (idx in units.indices.reversed()) {
+                val u = units[idx]
+                if (!u.isConsonant) {
+                    nextHasVowel = !u.hasNasalMark && u.text.any { it in "aeiou" }
+                    continue
+                }
+                if (u.hasBareSchwa) {
+                    val isWordFinal = idx == units.lastIndex ||
+                        (idx == units.lastIndex - 1 && units[units.lastIndex].hasNasalMark)
+                    val isFirstConsonant = units.take(idx).none { it.isConsonant }
+                    val followedByConjunct = units.getOrNull(idx + 1)?.let { it.isConsonant && !it.hasBareSchwa && it.text.all { ch -> ch !in "aeiou" } } == true
+
+                    val delete = when {
+                        isFirstConsonant && consonantCount == 1 && !u.precededByVirama -> false
+                        isWordFinal -> !u.precededByVirama && consonantCount > 1
+                        isFirstConsonant -> false
+                        u.precededByVirama -> false
+                        followedByConjunct -> false
+                        nextHasVowel -> true
+                        else -> false
+                    }
+                    keepSchwa[idx] = !delete
+                    nextHasVowel = keepSchwa[idx]
+                } else {
+                    nextHasVowel = u.text.any { it in "aeiou" }
+                }
+            }
+        }
+
+        val inherent = if (style == IndicStyle.ACADEMIC) spec.academicInherent else spec.casualInherent
+        val unitCount = units.size
+        for (idx in units.indices) {
+            val u = units[idx]
+            var rendered = u.text
+            if (style == IndicStyle.CASUAL && unitCount > 1 && idx == units.lastIndex) {
+                if (u.isMatraLongAa && rendered.endsWith("aa")) {
+                    rendered = rendered.dropLast(1)
+                } else if (u.isMatraLongEe && rendered.endsWith("ee")) {
+                    rendered = rendered.dropLast(2) + "i"
+                }
+            }
+            out.append(rendered)
+            if (keepSchwa[idx]) {
+                out.append(inherent)
+            }
+        }
+    }
+
+    private fun findNextConsonantRoman(word: String, startIndex: Int, spec: IndicScriptSpec): Char? {
+        if (startIndex >= word.length) return null
+        val code = word[startIndex].code
+        val glyph = spec.consonants[code] ?: return null
+        return glyph.casual.firstOrNull()
+    }
+
+    private fun romanizeUrdu(text: String, style: IndicStyle): String {
+        val sb = StringBuilder(text.length * 2)
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            val code = ch.code
+            if (code !in 0x0600..0x06FF && code !in 0x0750..0x077F && code !in 0xFB50..0xFDFF && code !in 0xFE70..0xFEFF) {
+                sb.append(ch)
+                i++
+                continue
+            }
+            val next = text.getOrNull(i + 1)
+            val prev = text.getOrNull(i - 1)
+            // Do-chashmi he aspiration: بھ, پھ, تھ, ٹھ, جھ, چھ, دھ, ڈھ, کھ, گھ
+            if (next == 'ھ' && ch in URDU_ASPIRABLE) {
+                sb.append(URDU_CONSONANTS[ch]).append('h')
+                i += 2
+                continue
+            }
+            // Shadda gemination
+            if (next?.code == 0x0651 && ch in URDU_CONSONANTS) {
+                val base = URDU_CONSONANTS[ch]!!
+                sb.append(base.firstOrNull() ?: "").append(base)
+                i += 2
+                continue
+            }
+            when (ch) {
+                'آ' -> sb.append(if (style == IndicStyle.ACADEMIC) "ā" else "aa")
+                'ا' -> {
+                    val atWordStart = prev == null || prev.isWhitespace()
+                    if (atWordStart) sb.append("a") else sb.append(if (style == IndicStyle.ACADEMIC) "ā" else "aa")
+                }
+                'و' -> {
+                    val atWordStart = prev == null || prev.isWhitespace()
+                    sb.append(if (atWordStart) "w" else "o")
+                }
+                'ی', 'ي' -> {
+                    val atWordStart = prev == null || prev.isWhitespace()
+                    val atWordEnd = next == null || next.isWhitespace()
+                    sb.append(when {
+                        atWordStart -> "y"
+                        atWordEnd -> "i"
+                        else -> "i"
+                    })
+                }
+                'ے' -> sb.append("e")
+                'ں' -> sb.append(if (style == IndicStyle.ACADEMIC) "ṁ" else "n")
+                'ہ', 'ح', 'ھ' -> sb.append("h")
+                'ع' -> sb.append(if (prev == null || prev.isWhitespace()) "a" else "'")
+                'ء', 'ئ', 'ؤ' -> sb.append("'")
+                '\u064E' -> sb.append("a")
+                '\u0650' -> sb.append("i")
+                '\u064F' -> sb.append("u")
+                '\u0652', '\u0651' -> Unit
+                else -> {
+                    val mapped = if (style == IndicStyle.ACADEMIC) {
+                        URDU_ACADEMIC[ch] ?: URDU_CONSONANTS[ch]
+                    } else {
+                        URDU_CONSONANTS[ch]
+                    }
+                    if (mapped != null) {
+                        sb.append(mapped)
+                        // Best-effort short vowel between bare consonants when no explicit vowel follows
+                        if (next != null && next in URDU_CONSONANTS &&
+                            text.getOrNull(i + 1)?.code !in listOf(0x064E, 0x064F, 0x0650, 0x0652, 0x0651)
+                        ) {
+                            sb.append('a')
+                        }
+                    } else {
+                        sb.append(ch)
+                    }
+                }
             }
             i++
         }
@@ -217,6 +534,11 @@ object RomanizationEngine {
     }
 
     private fun romanizeChineseFallback(text: String): String = text
+
+    private fun stripDiacritics(text: String): String {
+        val decomposed = Normalizer.normalize(text, Normalizer.Form.NFKD)
+        return decomposed.replace(DIACRITIC_REGEX, "")
+    }
 
     private fun applyCapitalization(text: String, mode: CapitalizationMode): String = when (mode) {
         CapitalizationMode.AS_SOURCE -> text
@@ -229,7 +551,8 @@ object RomanizationEngine {
     private fun sha256(s: String): String =
         MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
 
-    private val NUKTA_MAP = mapOf("k" to "q", "kh" to "kh", "g" to "gh", "j" to "z", "ph" to "f", "d" to "r", "dh" to "rh")
+    private val DIACRITIC_REGEX = Regex("\\p{M}")
+    private val LABIAL_INITIALS = setOf('p', 'b', 'm')
 
     private val CYRILLIC_BGN = mapOf(
         'а' to "a", 'б' to "b", 'в' to "v", 'г' to "g", 'д' to "d", 'е' to "e", 'ё' to "yo",
@@ -284,39 +607,320 @@ object RomanizationEngine {
         'パ' to "pa", 'ピ' to "pi", 'プ' to "pu", 'ペ' to "pe", 'ポ' to "po"
     )
 
-    private val DEVANAGARI_VOWELS = mapOf(
-        0x0905 to "a", 0x0906 to "aa", 0x0907 to "i", 0x0908 to "ee", 0x0909 to "u", 0x090A to "oo",
-        0x090B to "ri", 0x090F to "e", 0x0910 to "ai", 0x0913 to "o", 0x0914 to "au"
-    )
-    private val DEVANAGARI_MATRAS = mapOf(
-        0x093E to "aa", 0x093F to "i", 0x0940 to "ee", 0x0941 to "u", 0x0942 to "oo",
-        0x0943 to "ri", 0x0947 to "e", 0x0948 to "ai", 0x094B to "o", 0x094C to "au"
-    )
-    private val DEVANAGARI_CONSONANTS = mapOf(
-        0x0915 to "k", 0x0916 to "kh", 0x0917 to "g", 0x0918 to "gh", 0x0919 to "ng",
-        0x091A to "ch", 0x091B to "chh", 0x091C to "j", 0x091D to "jh", 0x091E to "ny",
-        0x091F to "t", 0x0920 to "th", 0x0921 to "d", 0x0922 to "dh", 0x0923 to "n",
-        0x0924 to "t", 0x0925 to "th", 0x0926 to "d", 0x0927 to "dh", 0x0928 to "n",
-        0x092A to "p", 0x092B to "ph", 0x092C to "b", 0x092D to "bh", 0x092E to "m",
-        0x092F to "y", 0x0930 to "r", 0x0932 to "l", 0x0935 to "v",
-        0x0936 to "sh", 0x0937 to "sh", 0x0938 to "s", 0x0939 to "h"
+    private fun g(casual: String, academic: String = casual) = IndicGlyph(casual, academic)
+
+    private fun standardConsonants(base: Int, overrides: Map<Int, IndicGlyph> = emptyMap()): Map<Int, IndicGlyph> {
+        val offsets = mapOf(
+            0x15 to g("k"), 0x16 to g("kh"), 0x17 to g("g"), 0x18 to g("gh"), 0x19 to g("ng", "ṅ"),
+            0x1A to g("ch", "c"), 0x1B to g("chh", "ch"), 0x1C to g("j"), 0x1D to g("jh"), 0x1E to g("ny", "ñ"),
+            0x1F to g("t", "ṭ"), 0x20 to g("th", "ṭh"), 0x21 to g("d", "ḍ"), 0x22 to g("dh", "ḍh"), 0x23 to g("n", "ṇ"),
+            0x24 to g("t"), 0x25 to g("th"), 0x26 to g("d"), 0x27 to g("dh"), 0x28 to g("n"),
+            0x2A to g("p"), 0x2B to g("ph"), 0x2C to g("b"), 0x2D to g("bh"), 0x2E to g("m"),
+            0x2F to g("y"), 0x30 to g("r"), 0x32 to g("l"), 0x35 to g("v"),
+            0x36 to g("sh", "ś"), 0x37 to g("sh", "ṣ"), 0x38 to g("s"), 0x39 to g("h")
+        )
+        return offsets.mapKeys { base + it.key } + overrides
+    }
+
+    private fun standardVowels(base: Int, overrides: Map<Int, IndicGlyph> = emptyMap()): Map<Int, IndicGlyph> {
+        val offsets = mapOf(
+            0x05 to g("a"), 0x06 to g("aa", "ā"), 0x07 to g("i"), 0x08 to g("ee", "ī"),
+            0x09 to g("u"), 0x0A to g("oo", "ū"), 0x0B to g("ri", "r̥"),
+            0x0E to g("e"), 0x0F to g("e", "ē"), 0x10 to g("ai"),
+            0x12 to g("o"), 0x13 to g("o", "ō"), 0x14 to g("au")
+        )
+        return offsets.mapKeys { base + it.key } + overrides
+    }
+
+    private fun standardMatras(base: Int, overrides: Map<Int, IndicGlyph> = emptyMap()): Map<Int, IndicGlyph> {
+        val offsets = mapOf(
+            0x3E to g("aa", "ā"), 0x3F to g("i"), 0x40 to g("ee", "ī"),
+            0x41 to g("u"), 0x42 to g("oo", "ū"), 0x43 to g("ri", "r̥"),
+            0x46 to g("e"), 0x47 to g("e", "ē"), 0x48 to g("ai"),
+            0x4A to g("o"), 0x4B to g("o", "ō"), 0x4C to g("au")
+        )
+        return offsets.mapKeys { base + it.key } + overrides
+    }
+
+    private val DEVANAGARI_SPEC = IndicScriptSpec(
+        blockStart = 0x0900,
+        virama = 0x094D,
+        nukta = 0x093C,
+        anusvara = 0x0902,
+        chandrabindu = 0x0901,
+        visarga = 0x0903,
+        consonants = standardConsonants(0x0900, mapOf(
+            0x0929 to g("n", "ṉ"),
+            0x0931 to g("r", "ṟ"),
+            0x0933 to g("l", "ḷ"),
+            0x0934 to g("zh", "ḻ"),
+            // Precomposed nukta consonants (NFC)
+            0x0958 to g("q"),
+            0x0959 to g("kh", "ḵh"),
+            0x095A to g("gh", "ġ"),
+            0x095B to g("z"),
+            0x095C to g("d", "ṛ"),
+            0x095D to g("dh", "ṛh"),
+            0x095E to g("f"),
+            0x095F to g("y", "ẏ")
+        )),
+        nuktaConsonants = mapOf(
+            0x0915 to g("q"),
+            0x0916 to g("kh", "ḵh"),
+            0x0917 to g("gh", "ġ"),
+            0x091C to g("z"),
+            0x0921 to g("d", "ṛ"),
+            0x0922 to g("dh", "ṛh"),
+            0x092B to g("f"),
+            0x092F to g("y", "ẏ")
+        ),
+        vowels = standardVowels(0x0900, mapOf(
+            0x0904 to g("a"),
+            0x090D to g("e", "ê"),
+            0x090F to g("e"),
+            0x0911 to g("o", "ô"),
+            0x0913 to g("o")
+        )),
+        matras = standardMatras(0x0900, mapOf(
+            0x0945 to g("e", "ê"),
+            0x0947 to g("e"),
+            0x0949 to g("o", "ô"),
+            0x094B to g("o")
+        )),
+        specialChars = mapOf(
+            0x093D to g("", "'"),
+            0x0950 to g("om", "ōṁ")
+        )
     )
 
-    private val GUJARATI_VOWELS = mapOf(
-        0x0A85 to "a", 0x0A86 to "aa", 0x0A87 to "i", 0x0A88 to "ee", 0x0A89 to "u", 0x0A8A to "oo",
-        0x0A8B to "ri", 0x0A8F to "e", 0x0A90 to "ai", 0x0A93 to "o", 0x0A94 to "au"
+    private val GURMUKHI_SPEC = IndicScriptSpec(
+        blockStart = 0x0A00,
+        virama = 0x0A4D,
+        nukta = 0x0A3C,
+        anusvara = 0x0A02, // Bindi
+        chandrabindu = 0x0A01, // Adak Bindi
+        visarga = 0x0A03,
+        addak = 0x0A71,
+        tippi = 0x0A70,
+        consonants = standardConsonants(0x0A00, mapOf(
+            0x0A33 to g("l", "ḷ"),
+            0x0A36 to g("sh", "ś"),
+            0x0A59 to g("kh", "ḵh"),
+            0x0A5A to g("gh", "ġ"),
+            0x0A5B to g("z"),
+            0x0A5C to g("d", "ṛ"),
+            0x0A5E to g("f")
+        )),
+        nuktaConsonants = mapOf(
+            0x0A16 to g("kh", "ḵh"),
+            0x0A17 to g("gh", "ġ"),
+            0x0A1C to g("z"),
+            0x0A2B to g("f"),
+            0x0A32 to g("l", "ḷ"),
+            0x0A38 to g("sh", "ś")
+        ),
+        vowels = standardVowels(0x0A00, mapOf(
+            0x0A0F to g("e"),
+            0x0A13 to g("o")
+        )),
+        matras = standardMatras(0x0A00, mapOf(
+            0x0A47 to g("e"),
+            0x0A4B to g("o")
+        )),
+        specialChars = mapOf(
+            0x0A74 to g("ik onkar", "ik ōṅkār")
+        ),
+        vowelBearers = setOf(0x0A72, 0x0A73)
     )
-    private val GUJARATI_MATRAS = mapOf(
-        0x0ABE to "aa", 0x0ABF to "i", 0x0AC0 to "ee", 0x0AC1 to "u", 0x0AC2 to "oo",
-        0x0AC3 to "ri", 0x0AC7 to "e", 0x0AC8 to "ai", 0x0ACB to "o", 0x0ACC to "au"
+
+    private val GUJARATI_SPEC = IndicScriptSpec(
+        blockStart = 0x0A80,
+        virama = 0x0ACD,
+        nukta = 0x0ABC,
+        anusvara = 0x0A82,
+        chandrabindu = 0x0A81,
+        visarga = 0x0A83,
+        consonants = standardConsonants(0x0A80, mapOf(
+            0x0AB3 to g("l", "ḷ")
+        )),
+        vowels = standardVowels(0x0A80, mapOf(
+            0x0A8D to g("e", "ê"),
+            0x0A8F to g("e"),
+            0x0A91 to g("o", "ô"),
+            0x0A93 to g("o")
+        )),
+        matras = standardMatras(0x0A80, mapOf(
+            0x0AC5 to g("e", "ê"),
+            0x0AC7 to g("e"),
+            0x0AC9 to g("o", "ô"),
+            0x0ACB to g("o")
+        )),
+        specialChars = mapOf(
+            0x0ABD to g("", "'"),
+            0x0AD0 to g("om", "ōṁ")
+        )
     )
-    private val GUJARATI_CONSONANTS = mapOf(
-        0x0A95 to "k", 0x0A96 to "kh", 0x0A97 to "g", 0x0A98 to "gh", 0x0A99 to "ng",
-        0x0A9A to "ch", 0x0A9B to "chh", 0x0A9C to "j", 0x0A9D to "jh", 0x0A9E to "ny",
-        0x0A9F to "t", 0x0AA0 to "th", 0x0AA1 to "d", 0x0AA2 to "dh", 0x0AA3 to "n",
-        0x0AA4 to "t", 0x0AA5 to "th", 0x0AA6 to "d", 0x0AA7 to "dh", 0x0AA8 to "n",
-        0x0AAA to "p", 0x0AAB to "ph", 0x0AAC to "b", 0x0AAD to "bh", 0x0AAE to "m",
-        0x0AAF to "y", 0x0AB0 to "r", 0x0AB2 to "l", 0x0AB5 to "v",
-        0x0AB6 to "sh", 0x0AB7 to "sh", 0x0AB8 to "s", 0x0AB9 to "h"
+
+    private val BENGALI_SPEC = IndicScriptSpec(
+        blockStart = 0x0980,
+        virama = 0x09CD,
+        nukta = 0x09BC,
+        anusvara = 0x0982,
+        chandrabindu = 0x0981,
+        visarga = 0x0983,
+        casualInherent = "o",
+        academicInherent = "a",
+        casualAnusvara = "ng",
+        consonants = standardConsonants(0x0980, mapOf(
+            0x09AC to g("b"),
+            0x09B7 to g("sh", "ṣ"),
+            0x09DC to g("r", "ṛ"),
+            0x09DD to g("rh", "ṛh"),
+            0x09DF to g("y", "ẏ")
+        )),
+        nuktaConsonants = mapOf(
+            0x09A1 to g("r", "ṛ"),
+            0x09A2 to g("rh", "ṛh"),
+            0x09AF to g("y", "ẏ")
+        ),
+        vowels = standardVowels(0x0980, mapOf(
+            0x098F to g("e"),
+            0x0993 to g("o")
+        )),
+        matras = standardMatras(0x0980, mapOf(
+            0x09C7 to g("e"),
+            0x09CB to g("o")
+        )),
+        specialChars = mapOf(
+            0x09CE to g("t", "ṯ")
+        )
+    )
+
+    private val ODIA_SPEC = IndicScriptSpec(
+        blockStart = 0x0B00,
+        virama = 0x0B4D,
+        nukta = 0x0B3C,
+        anusvara = 0x0B02,
+        chandrabindu = 0x0B01,
+        visarga = 0x0B03,
+        casualInherent = "o",
+        academicInherent = "a",
+        consonants = standardConsonants(0x0B00, mapOf(
+            0x0B33 to g("l", "ḷ"),
+            0x0B5C to g("d", "ṛ"),
+            0x0B5D to g("dh", "ṛh"),
+            0x0B5F to g("y", "ẏ")
+        )),
+        nuktaConsonants = mapOf(
+            0x0B21 to g("d", "ṛ"),
+            0x0B22 to g("dh", "ṛh"),
+            0x0B2F to g("y", "ẏ")
+        ),
+        vowels = standardVowels(0x0B00, mapOf(
+            0x0B0F to g("e"),
+            0x0B13 to g("o")
+        )),
+        matras = standardMatras(0x0B00, mapOf(
+            0x0B47 to g("e"),
+            0x0B4B to g("o")
+        ))
+    )
+
+    private val TAMIL_SPEC = IndicScriptSpec(
+        blockStart = 0x0B80,
+        virama = 0x0BCD,
+        nukta = null,
+        anusvara = 0x0B82,
+        chandrabindu = null,
+        visarga = 0x0B83,
+        supportsSchwaDeletion = false,
+        consonants = standardConsonants(0x0B80, mapOf(
+            0x0BA9 to g("n", "ṉ"),
+            0x0BB1 to g("r", "ṟ"),
+            0x0BB3 to g("l", "ḷ"),
+            0x0BB4 to g("zh", "ḻ")
+        )),
+        vowels = standardVowels(0x0B80),
+        matras = standardMatras(0x0B80),
+        specialChars = mapOf(
+            0x0B83 to g("k", "ḵ")
+        )
+    )
+
+    private val TELUGU_SPEC = IndicScriptSpec(
+        blockStart = 0x0C00,
+        virama = 0x0C4D,
+        nukta = null,
+        anusvara = 0x0C02,
+        chandrabindu = 0x0C01,
+        visarga = 0x0C03,
+        supportsSchwaDeletion = false,
+        consonants = standardConsonants(0x0C00, mapOf(
+            0x0C31 to g("r", "ṟ"),
+            0x0C33 to g("l", "ḷ"),
+            0x0C34 to g("zh", "ḻ")
+        )),
+        vowels = standardVowels(0x0C00),
+        matras = standardMatras(0x0C00)
+    )
+
+    private val KANNADA_SPEC = IndicScriptSpec(
+        blockStart = 0x0C80,
+        virama = 0x0CCD,
+        nukta = 0x0CBC,
+        anusvara = 0x0C82,
+        chandrabindu = 0x0C81,
+        visarga = 0x0C83,
+        supportsSchwaDeletion = false,
+        consonants = standardConsonants(0x0C80, mapOf(
+            0x0CB1 to g("r", "ṟ"),
+            0x0CB3 to g("l", "ḷ"),
+            0x0CDE to g("f")
+        )),
+        vowels = standardVowels(0x0C80),
+        matras = standardMatras(0x0C80)
+    )
+
+    private val MALAYALAM_SPEC = IndicScriptSpec(
+        blockStart = 0x0D00,
+        virama = 0x0D4D,
+        nukta = null,
+        anusvara = 0x0D02,
+        chandrabindu = 0x0D01,
+        visarga = 0x0D03,
+        supportsSchwaDeletion = false,
+        consonants = standardConsonants(0x0D00, mapOf(
+            0x0D29 to g("n", "ṉ"),
+            0x0D31 to g("r", "ṟ"),
+            0x0D33 to g("l", "ḷ"),
+            0x0D34 to g("zh", "ḻ"),
+            0x0D3A to g("t", "ṯ")
+        )),
+        vowels = standardVowels(0x0D00),
+        matras = standardMatras(0x0D00),
+        specialChars = mapOf(
+            0x0D7A to g("n", "ṇ"),
+            0x0D7B to g("n", "ṉ"),
+            0x0D7C to g("r"),
+            0x0D7D to g("l"),
+            0x0D7E to g("l", "ḷ"),
+            0x0D7F to g("k")
+        )
+    )
+
+    private val URDU_ASPIRABLE = setOf('ب', 'پ', 'ت', 'ٹ', 'ج', 'چ', 'د', 'ڈ', 'ک', 'گ')
+    private val URDU_CONSONANTS = mapOf(
+        'ب' to "b", 'پ' to "p", 'ت' to "t", 'ٹ' to "t", 'ث' to "s",
+        'ج' to "j", 'چ' to "ch", 'خ' to "kh", 'د' to "d", 'ڈ' to "d",
+        'ذ' to "z", 'ر' to "r", 'ڑ' to "r", 'ز' to "z", 'ژ' to "zh",
+        'س' to "s", 'ش' to "sh", 'ص' to "s", 'ض' to "z", 'ط' to "t",
+        'ظ' to "z", 'غ' to "gh", 'ف' to "f", 'ق' to "q", 'ک' to "k",
+        'گ' to "g", 'ل' to "l", 'م' to "m", 'ن' to "n", 'ت' to "t",
+        'ة' to "t"
+    )
+    private val URDU_ACADEMIC = mapOf(
+        'ٹ' to "ṭ", 'ث' to "s̱", 'خ' to "ḵh", 'ڈ' to "ḍ", 'ذ' to "ẕ",
+        'ڑ' to "ṛ", 'ژ' to "zh", 'ص' to "ṣ", 'ض' to "ẓ", 'ط' to "t̤",
+        'ظ' to "z̤", 'غ' to "ġ"
     )
 }
