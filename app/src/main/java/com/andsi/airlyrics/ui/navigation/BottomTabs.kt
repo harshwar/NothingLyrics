@@ -123,7 +123,7 @@ internal fun createBottomTabs(activity: MainUiHost): View = with(activity) {
         setPadding(dp(AirUiTokens.Space.Xxl), dp(AirUiTokens.Space.Lg), dp(AirUiTokens.Space.Xxl), dp(AirUiTokens.Space.Lg))
         clipToPadding = false
         clipChildren = false
-        setBackgroundColor(colorSurface)
+        background = GradientDrawable().apply { setColor(colorSurface) }
     }
 
     val topDivider = View(this).apply {
@@ -136,7 +136,7 @@ internal fun createBottomTabs(activity: MainUiHost): View = with(activity) {
     }
 
     bindAppearance(shell) {
-        it.setBackgroundColor(colorSurface)
+        (it.background as? GradientDrawable)?.setColor(colorSurface)
         topDivider.setBackgroundColor(colorStroke)
     }
 
