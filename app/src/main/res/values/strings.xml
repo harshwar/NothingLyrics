@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AirLyrics</string>
+    <string name="app_name">Nothing Lyrics</string>
     <string name="local_source_cache_provider">Cache · %1$s</string>
     <string name="lyrics_word_by_word_format_invalid_lines">Invalid lines: %1$s%2$s\n\nLine [00:12.34] · word &lt;00:12.34&gt;; translation lines need only [00:12.34]</string>
     <string name="lyrics_lookup_failed">%1$s search failed</string>

@@ -98,7 +98,7 @@ android {
     ndkVersion = "26.3.11579264"
 
     defaultConfig {
-        applicationId = "com.andsi.airlyrics"
+        applicationId = "com.nothinglyrics.app"
         buildConfigField("boolean", "APP_UPDATE_INSTALLER_ENABLED", appUpdateInstallerEnabled(null).toString())
         buildConfigField("String", "SPICY_CLIENT_KEY", "\"$spicyClientKey\"")
         minSdk = 26
