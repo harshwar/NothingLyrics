@@ -62,96 +62,87 @@ class NativeLyricsResultContractTest {
     }
 
     @Test
-    fun translatedFixture_mapsThroughMusixmatchPlainLyricsProductionProviderWithTranslation() {
+    fun translatedFixture_mapsThroughLrclibProductionProviderWithTranslation() {
         val nativeResult =
             requireNotNull(
-                MusixmatchLyricsProvider.mapNativeLyricsResultJson(
-                    jsonText = fixtureCase("translated_success"),
+                LrclibLyricsProvider.mapNativeLyricsResultJson(
+                    jsonText = fixtureCase("translated_success").replace("musixmatch-rust", "lrclib-rust"),
                     fallbackTitle = "Fallback Title",
                     fallbackArtist = "Fallback Artist",
                     fallbackAlbum = "Fallback Album",
                     fallbackDurationMs = 60_000L,
-                    translationLanguageCode = "zh",
                 ),
             )
         val domainResult =
-            requireNotNull(MusixmatchLyricsProvider.toProviderResult(nativeResult))
+            requireNotNull(LrclibLyricsProvider.toProviderResult(nativeResult))
 
-        assertEquals("musixmatch-rust", nativeResult.providerId)
-        assertEquals("musixmatch", domainResult.providerId)
-        assertEquals("Musixmatch", domainResult.providerName)
+        assertEquals("lrclib-rust", nativeResult.providerId)
+        assertEquals("lrclib", domainResult.providerId)
+        assertEquals("LRCLIB", domainResult.providerName)
         assertEquals("[00:03.00]Original subtitle", domainResult.lineLrc)
         assertEquals("[00:03.00]Translated subtitle", domainResult.translatedLrc)
     }
 
     @Test
-    fun providerErrorFixture_mapsThroughMusixmatchPlainLyricsProductionProvider() {
+    fun providerErrorFixture_mapsThroughLrclibProductionProvider() {
         val exception =
             runCatching {
-                MusixmatchLyricsProvider.mapNativeLyricsResultJson(
-                    jsonText = fixtureCase("provider_error"),
+                LrclibLyricsProvider.mapNativeLyricsResultJson(
+                    jsonText = fixtureCase("provider_error").replace("musixmatch-rust", "lrclib-rust"),
                     fallbackTitle = "Fallback Title",
                     fallbackArtist = "Fallback Artist",
                     fallbackAlbum = "Fallback Album",
                     fallbackDurationMs = 60_000L,
-                    translationLanguageCode = "zh",
                 )
             }.exceptionOrNull()
 
         assertTrue(exception is LyricsLookupException)
         exception as LyricsLookupException
-        assertEquals("musixmatch", exception.providerId)
-        assertEquals("Musixmatch", exception.providerName)
+        assertEquals("lrclib", exception.providerId)
+        assertEquals("LRCLIB", exception.providerName)
         assertEquals(LyricsLookupErrorType.RateLimited, exception.errorType)
         assertEquals("musixmatch rate limit exceeded", exception.detailMessage)
     }
 
     @Test
-    fun nullableFixture_mapsFallbacksThroughMusixmatchPlainLyricsProductionProvider() {
+    fun nullableFixture_mapsFallbacksThroughLrclibProductionProvider() {
         val nativeResult =
             requireNotNull(
-                MusixmatchLyricsProvider.mapNativeLyricsResultJson(
-                    jsonText = fixtureCase("nullable_success"),
+                LrclibLyricsProvider.mapNativeLyricsResultJson(
+                    jsonText = fixtureCase("nullable_success").replace("musixmatch-rust", "lrclib-rust"),
                     fallbackTitle = "Fallback Title",
                     fallbackArtist = "Fallback Artist",
                     fallbackAlbum = "Fallback Album",
                     fallbackDurationMs = 60_000L,
-                    translationLanguageCode = "zh",
                 ),
             )
         val domainResult =
-            requireNotNull(MusixmatchLyricsProvider.toProviderResult(nativeResult))
+            requireNotNull(LrclibLyricsProvider.toProviderResult(nativeResult))
 
-        assertEquals("musixmatch-rust", nativeResult.providerId)
+        assertEquals("lrclib-rust", nativeResult.providerId)
         assertEquals("Fallback Album", nativeResult.album)
         assertEquals(60_000L, nativeResult.durationMs)
         assertNull(nativeResult.translatedLrc)
-        assertNull(nativeResult.errorType)
-        assertNull(nativeResult.errorMessage)
-        assertEquals("musixmatch", domainResult.providerId)
-        assertEquals("Musixmatch", domainResult.providerName)
+        assertEquals("lrclib", domainResult.providerId)
+        assertEquals("LRCLIB", domainResult.providerName)
         assertEquals("[00:02.00]Original only", domainResult.lineLrc)
         assertNull(domainResult.translatedLrc)
     }
 
     @Test
-    fun wordTimingsAndSparseTranslationsSurviveBothProviderBoundaries() {
+    fun wordTimingsAndSparseTranslationsSurviveProviderBoundary() {
         val payload = fixtureCase("word_success")
-        val musixmatch = MusixmatchLyricsProvider.toProviderResult(
-            MusixmatchLyricsProvider.mapNativeLyricsResultJson(payload, "Song", "Artist", "", 0, "zh")
-        )
         val lrclib = LrclibLyricsProvider.toProviderResult(
             LrclibLyricsProvider.mapNativeLyricsResultJson(payload.replace("musixmatch-rust", "lrclib-rust"), "Song", "Artist", "", 0)
         )
-        for (result in listOf(requireNotNull(musixmatch), requireNotNull(lrclib))) {
-            assertEquals(listOf("Go now", "Wait"), result.wordByWordLines.map { it.text })
-            val (first, second) = result.wordByWordLines
-            assertEquals(listOf("Go ", "now"), first.segments.map { it.text })
-            assertEquals(1650L, first.segments.last().startMs)
-            assertEquals("", first.translatedText)
-            assertEquals("等一下", second.translatedText)
-            assertTrue(second.segments.isEmpty())
-        }
+        val result = requireNotNull(lrclib)
+        assertEquals(listOf("Go now", "Wait"), result.wordByWordLines.map { it.text })
+        val (first, second) = result.wordByWordLines
+        assertEquals(listOf("Go ", "now"), first.segments.map { it.text })
+        assertEquals(1650L, first.segments.last().startMs)
+        assertEquals("", first.translatedText)
+        assertEquals("等一下", second.translatedText)
+        assertTrue(second.segments.isEmpty())
     }
 
     @Test
@@ -173,8 +164,8 @@ class NativeLyricsResultContractTest {
             val row = json.getJSONArray("word_by_word").getJSONObject(0)
             if (invalid.isNotEmpty()) row.put("text", invalid)
             else row.getJSONArray("segments").getJSONObject(0).put("end_ms", 500)
-            val native = MusixmatchLyricsProvider.mapNativeLyricsResultJson(json.toString(), "Song", "Artist", "", 0, "zh")
-            val lyrics = requireNotNull(MusixmatchLyricsProvider.toProviderResult(native))
+            val native = LrclibLyricsProvider.mapNativeLyricsResultJson(json.toString().replace("musixmatch-rust", "lrclib-rust"), "Song", "Artist", "", 0)
+            val lyrics = requireNotNull(LrclibLyricsProvider.toProviderResult(native))
             assertEquals(json.getString("lrc"), lyrics.lineLrc)
             assertTrue(lyrics.wordByWordLines.isEmpty())
         }

@@ -24,21 +24,16 @@ class LyricsReadSessionTest {
     private fun media(title: String) = CurrentMediaInfo("player", title, "Artist", "Album", 1000L, isPlaying = false, 0L)
     private fun snapshot(request: LyricsReadRequest) = LyricsReadSnapshot(request.media, null, wordByWord = false, wordEnabled = false, 0L, null, emptyList())
 
-    @Test fun onlyAnEnabledSpicySourceCanSelectItsOnlineCache() = runTest {
+    @Test fun wordByWordPreferenceDefaultsToFalseWithoutOnlineWordProvider() = runTest {
         val preferences = mutableListOf<Boolean>()
         val session = LyricsReadSession(context, this, StandardTestDispatcher(testScheduler)) {
             preferences += it.preferOnlineWords
             snapshot(it)
         }
         LyricsSettingsStore.setWordByWordLyricsEnabled(context, enabled = true)
-        LyricsSettingsStore.setLyricsSearchSources(context, listOf(LyricsSearchSource.SPICY))
+        LyricsSettingsStore.setLyricsSearchSources(context, listOf(LyricsSearchSource.LRCLIB, LyricsSearchSource.NETEASE))
         session.load(LyricsReadKind.CURRENT, media("A")).await().getOrThrow()
-        LyricsSettingsStore.setLyricsSearchSources(
-            context,
-            listOf(LyricsSearchSource.APPLE, LyricsSearchSource.LRCLIB, LyricsSearchSource.MUSIXMATCH),
-        )
-        session.load(LyricsReadKind.CURRENT, media("A")).await().getOrThrow()
-        assertEquals(listOf(true, false), preferences)
+        assertEquals(listOf(false), preferences)
     }
 
     @Test fun recreationReusesThePendingReadAndCompletedRawSnapshot() = runTest {

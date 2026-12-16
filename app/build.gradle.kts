@@ -89,7 +89,7 @@ android {
 
     defaultConfig {
         applicationId = "com.nothinglyrics.app"
-        minSdk = 26
+        minSdk = 31
         //noinspection OldTargetApi
         targetSdk = 36
         versionCode = 23

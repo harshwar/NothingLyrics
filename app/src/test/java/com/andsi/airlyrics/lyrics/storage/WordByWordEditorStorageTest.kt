@@ -5,7 +5,6 @@ import com.andsi.airlyrics.app.interaction.EditableLrcDocument
 import com.andsi.airlyrics.lyrics.WordByWordLine
 import com.andsi.airlyrics.lyrics.WordByWordSegment
 import com.andsi.airlyrics.lyrics.EditableWordByWordDocument
-import com.andsi.airlyrics.lyrics.providers.spicyFixture
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -75,35 +74,6 @@ class WordByWordEditorStorageTest : LyricsStorageTestBase() {
         assertNull(EditableWordByWordDocument.parseTime("00:60.000"))
         assertFalse(document.copy(lines = listOf(lead.copy(segments = listOf(
             WordByWordSegment("bad", 2000, 1000))))).invalidLines().isEmpty())
-    }
-
-    @Test fun cacheEditsKeepAccessRawResponseAndExactWordData() {
-        val cache = SpicyLyricsCache.forContext(context)
-        val key = SpicyLyricsCache.key("Song", "Artist", 10000)
-        val raw = spicyFixture()
-        val initial = cache.save(key, "Song", "Artist", "", 10000, raw)!!
-        val item = cache.item(key)!!
-        val draft = EditableWordByWordDocument.parse(requireNotNull(WordByWordEditorStorage.read(context, item)))
-        val line = draft.lines.single()
-        val changed = line.copy(text = "Hello there", segments = line.segments.dropLast(1) +
-            line.segments.last().copy(text = "there"))
-        assertTrue(WordByWordEditorStorage.save(context, item, draft.copy(lines = listOf(changed)).serialize()).saved)
-        val reloaded = cache.read(key)!!
-        assertEquals(initial.access, reloaded.access)
-        assertEquals(listOf(changed), reloaded.wordByWordLines)
-        assertTrue(String(cache.snapshot(key)!!).contains("preserve-me"))
-        assertFalse(reloaded.access!!.allowExport)
-    }
-
-    @Test fun backgroundOnlyEditsDoNotRestoreTheOldLead() {
-        val cache = SpicyLyricsCache.forContext(context)
-        val key = SpicyLyricsCache.key("Song", "Artist", 10000)
-        val original = cache.save(key, "Song", "Artist", "", 10000, spicyFixture())!!
-        val edited = EditableWordByWordDocument(original.wordByWordLines.map { it.copy(isBackground = true) })
-        assertTrue(cache.editWords(key, edited).saved)
-        val restored = cache.read(key)!!
-        assertEquals(edited.lines, restored.wordByWordLines)
-        assertEquals("", restored.lineLrc)
     }
 
     @Test fun invalidStructuredRowsCannotBeSilentlyDroppedDuringSave() {

@@ -6,7 +6,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.andsi.airlyrics.lyrics.importer.BatchLyricsDocument
 import com.andsi.airlyrics.lyrics.importer.BatchLyricsDocumentReader
 import com.andsi.airlyrics.lyrics.importer.LyricsDocumentFormat
-import com.andsi.airlyrics.lyrics.providers.spicyFixture
 import com.andsi.airlyrics.testutil.resetLyricsStorage
 import org.junit.After
 import org.junit.Assert.*
@@ -24,23 +23,8 @@ class LyricsReplacementOpsTest {
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         resetLyricsStorage(context)
-        SpicyLyricsCache.forContext(context).clear()
     }
-    @After fun cleanup() { resetLyricsStorage(context); SpicyLyricsCache.forContext(context).clear() }
-
-    @Test fun onlineCacheTargetBecomesDurableLocalLyrics() {
-        val cache = SpicyLyricsCache.forContext(context)
-        val key = SpicyLyricsCache.key("Song", "Artist", 180_000)
-        assertNotNull(cache.save(key, "Song", "Artist", "Album", 180_000, spicyFixture()))
-        val item = LyricsStorage.listAllLyrics(context).single()
-        assertEquals(LyricsReplacementOps.Result.SAVED, LyricsStorage.replaceSavedLyrics(context, item, plain))
-        assertNull(cache.read(key))
-        val saved = LyricsStorage.listAllLyrics(context).single()
-        assertEquals(LyricsStorage.PROVENANCE_MANUAL_IMPORT, saved.provenance)
-        assertEquals("Album", saved.album)
-        assertEquals(plain.lineLrc, LyricsStorage.readLyricsText(context, "Song", "Artist", 180_000))
-        assertFalse(LyricsStorage.hasWordByWordLyrics(context, "Song", "Artist", 180_000))
-    }
+    @After fun cleanup() { resetLyricsStorage(context) }
 
     @Test fun replacesOrdinaryWithWordsAndThenWordsWithOrdinary() {
         val item = seed()

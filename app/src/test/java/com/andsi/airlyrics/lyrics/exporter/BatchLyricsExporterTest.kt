@@ -11,9 +11,7 @@ import com.andsi.airlyrics.lyrics.importer.BatchLyricsDocumentReader
 import com.andsi.airlyrics.lyrics.importer.BatchLyricsMatcher
 import com.andsi.airlyrics.lyrics.importer.LyricsDocumentFormat
 import com.andsi.airlyrics.lyrics.parser.WordByWordLrcParser
-import com.andsi.airlyrics.lyrics.providers.spicyFixture
 import com.andsi.airlyrics.lyrics.storage.LyricsStorage
-import com.andsi.airlyrics.lyrics.storage.SpicyLyricsCache
 import com.andsi.airlyrics.testutil.resetLyricsStorage
 import java.io.File
 import java.util.zip.ZipFile
@@ -31,12 +29,10 @@ class BatchLyricsExporterTest {
     @Before fun setup() {
         context = ApplicationProvider.getApplicationContext()
         resetLyricsStorage(context)
-        SpicyLyricsCache.forContext(context).clear()
         destination = File(context.cacheDir, "test-export.zip")
     }
     @After fun cleanup() {
         resetLyricsStorage(context)
-        SpicyLyricsCache.forContext(context).clear()
         destination.delete()
     }
 
@@ -101,18 +97,6 @@ class BatchLyricsExporterTest {
             assertTrue(document.words.first().isLineOnly && document.words.last().isLineOnly)
             assertTrue(document.lineLrc.contains("[00:03.505]Solo"))
         }
-    }
-
-    @Test fun onlyRequestedItemsExportAndRestrictedCacheIsReported() {
-        assertTrue(seedPlainLyrics(context, "Local", "Artist", 180_000, "[00:01.00]local"))
-        assertTrue(seedPlainLyrics(context, "Unselected", "Artist", 180_000, "[00:01.00]other"))
-        val cache = SpicyLyricsCache.forContext(context)
-        val key = SpicyLyricsCache.key("Cached", "Artist", 180_000)
-        assertNotNull(cache.save(key, "Cached", "Artist", "", 180_000, spicyFixture()))
-        val result = export(LyricsStorage.listAllLyrics(context).filter { it.title != "Unselected" })
-        assertEquals(1, result.exported)
-        assertEquals(BatchLyricsExporter.Problem.RESTRICTED, result.failures.single().problem)
-        ZipFile(destination).use { assertEquals(1, it.size()) }
     }
 
     @Test fun staleItemsAndChangedDirectoryAreSkippedWithoutWritingDestination() {

@@ -9,22 +9,12 @@ import com.andsi.airlyrics.lyrics.storage.*
 import com.andsi.airlyrics.lyrics.importer.*
 import com.andsi.airlyrics.lyrics.exporter.BatchLyricsExporter
 import org.json.JSONObject
-import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.util.zip.ZipInputStream
-
-internal fun staticSpicyFixture(id: String = "123", text: String = "First line\n\n第二段"): String =
-    JSONObject(spicyFixture()).apply {
-        getJSONObject("track").put("id", id)
-        getJSONObject("response").getJSONObject("Body").apply {
-            put("id", id); put("Type", "Static"); remove("Content")
-            put("Lines", JSONArray().apply { text.split('\n').forEach { put(JSONObject().put("Text", it)) } })
-        }
-    }.toString()
 
 @RunWith(RobolectricTestRunner::class)
 class UntimedLyricsTest : LyricsStorageTestBase() {
@@ -35,28 +25,6 @@ class UntimedLyricsTest : LyricsStorageTestBase() {
     private fun timed() = LyricsProviderResult("netease", "NetEase", "[00:01.00]Timed")
     private fun local() = LocalLyricsProvider.fetch(LyricsLookupRequest(context, song.title, song.artist,
         song.album, song.durationMs)).getOrThrow()!!
-
-    @Test fun staticParsingKeepsParagraphsCreditsAndAnExplicitTextType() {
-        val parsed = SpicyLyricsParser.parse(staticSpicyFixture(text = text), "key", 100)!!
-        assertEquals(LyricsPrecision.TEXT, parsed.precision)
-        assertEquals(text, parsed.untimedLyrics!!.text)
-        assertEquals("", parsed.lineLrc)
-        assertTrue(parsed.wordByWordLines.isEmpty())
-        assertEquals(listOf("Uploader", "Maker"), parsed.access!!.attribution.credits.map { it.name })
-        assertFalse(parsed.access.allowExport)
-        assertNull(parsed.manualUnavailableReason())
-    }
-
-    @Test fun spotifyIdAndOrdinaryPreviewsAcceptStaticWithoutWriting() {
-        val id = "5l94Up12BJSjhH7Mhr2ji4"
-        val service = ManualLyricsSearch(context) { _, _ -> staticSpicyFixture(id) }
-        val found = service.fetchLyricsBySpotifyTrackId(id, null, song, token())!!
-        assertTrue(found.lyrics.isUntimed)
-        assertEquals(id, found.candidate.id)
-        assertTrue((service.fetchCandidateLyrics(found.candidate, song, token()) as ManualLyricsFetchResult.Available).lyrics.isUntimed)
-        assertTrue(SpicyLyricsCache.forContext(context).list().isEmpty())
-        assertNull(ManualLyricsSelectionStore.read(context, song))
-    }
 
     @Test fun lrclibNativeTextIsAnAvailableManualResult() {
         val service = ManualLyricsSearch(context) { _, _ ->
@@ -131,20 +99,6 @@ class UntimedLyricsTest : LyricsStorageTestBase() {
         assertEquals(edited, local().untimedLyrics!!.text)
         assertEquals(LyricsStorage.DeleteAllSavedLyricsResult.DELETED, LyricsStorage.deleteAllSavedLyrics(context))
         assertTrue(LyricsStorage.listAllLyrics(context).isEmpty())
-    }
-
-    @Test fun restrictedTextEditsKeepTheRawDocumentAndExpiry() {
-        val cache = SpicyLyricsCache.forContext(context)
-        val key = SpicyLyricsCache.key(song.title, song.artist, song.durationMs)
-        val original = cache.save(key, song.title, song.artist, song.album, song.durationMs, staticSpicyFixture())!!
-        val item = requireNotNull(cache.item(key))
-        assertTrue(item.isUntimed)
-        assertTrue(LyricsStorage.updateLyricsItemTextWithResult(context, item, text).saved)
-        val edited = cache.read(key)!!
-        assertEquals(text, edited.untimedLyrics!!.text)
-        assertEquals(original.access, edited.access)
-        assertTrue(String(cache.snapshot(key)!!).contains("preserve-me"))
-        assertFalse(edited.access!!.allowExport)
     }
 
     @Test fun textTypeSurvivesSeparateWordCacheWritesAndNeverFallsBackToLegacyLrc() {

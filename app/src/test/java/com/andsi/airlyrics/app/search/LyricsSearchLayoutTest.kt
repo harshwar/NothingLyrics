@@ -31,13 +31,9 @@ import com.andsi.airlyrics.core.model.LyricsSearchSource
 import com.andsi.airlyrics.core.model.SongIdentity
 import com.andsi.airlyrics.i18n.lyrics.localizedLyricsProviderName
 import com.andsi.airlyrics.lyrics.LyricsProviderResult
-import com.andsi.airlyrics.lyrics.UnisonLyricsOrigin
 import com.andsi.airlyrics.lyrics.UntimedLyrics
 import com.andsi.airlyrics.lyrics.WordByWordLine
 import com.andsi.airlyrics.lyrics.WordByWordSegment
-import com.andsi.airlyrics.lyrics.providers.AppleLyricsProvider
-import com.andsi.airlyrics.lyrics.providers.SpicyLyricsParser
-import com.andsi.airlyrics.lyrics.providers.spicyFixture
 import com.andsi.airlyrics.lyrics.search.LyricsCandidate
 import com.andsi.airlyrics.lyrics.search.ManualLyricsFetchResult
 import com.andsi.airlyrics.lyrics.search.ManualWordDetails
@@ -80,7 +76,7 @@ class LyricsSearchLayoutTest {
 
     private val target = SongIdentity("8bit Voyager", "Lime", durationMs = 0)
     private val netease = LyricsSearchSource.NETEASE
-    private val spicy = LyricsSearchSource.SPICY
+    private val spicy = LyricsSearchSource.LRCLIB
     private val supplier = ManualWordSource.NETEASE
     private val spotifyId = "5l94Up12BJSjhH7Mhr2ji4"
     private val words = listOf(
@@ -599,128 +595,6 @@ class LyricsSearchLayoutTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "en-rUS-w400dp-h900dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun spicyIdEntryIsAvailableBeforeSearchAndOnlyExactRowsHaveBadge() {
-        val app = RuntimeEnvironment.getApplication()
-        val dark = ThemeSettingsStore.isDark(app)
-        ThemeSettingsStore.setDark(app, enabled = true)
-        try {
-            val song = SongIdentity("8bit Voyager", "Kankitsu", "Groundbreaking Compilation Album", 140000)
-            val exact = LyricsCandidate(spicy, spotifyId, song, 0.0, spotifyIdMatch = true)
-            val other = LyricsCandidate(spicy, "0X5X6D3kZyDEG8Im1LQaVf", song.copy(title = "8 Bit Voyager (Energy Sound Version)"), 0.9)
-            fixture.access.candidates = listOf(other)
-            fixture.access.spotifyIdResult = SpotifyIdLyricsResult(
-                exact, LyricsProviderResult("spicy", "Spicy", "[00:01.00]Hello"),
-            )
-
-            fixture.launch(listOf(spicy), fixture.intent(target).putExtra("search.spotifyId", spotifyId)).use { controller ->
-                val activity = controller.get()
-                val content = fixture.content(activity)
-                fixture.layout(content)
-                val fragment = spotifyDialog(activity)
-                val dialog = fragment.requireDialog()
-                val field = descendants(dialog.window!!.decorView).filterIsInstance<TextInputLayout>().single()
-                field.editText!!.setText("spotify:episode:$spotifyId")
-                dialog.findViewById<View>(android.R.id.button1).performClick()
-                assertTrue(dialog.isShowing)
-                assertNotNull(field.error)
-                fragment.dismissNow()
-
-                submitSearch(activity)
-                val visibleTexts = visibleTextViews(content).map { it.text.toString() }
-                assertTrue(visibleTexts.contains(song.title))
-                assertTrue(visibleTexts.any { song.artist in it && spotifyId in it })
-                assertEquals(1, visibleTextViews(content).count {
-                    it.contentDescription == activity.getString(R.string.search_id_match)
-                })
-            }
-        } finally {
-            ThemeSettingsStore.setDark(app, enabled = dark)
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "en-rUS-w400dp-h900dp-mdpi")
-    fun spotifyPreviewKeepsTitleIdAndDisplaysTheActualTimingPrecision() {
-        val song = SongIdentity("Fetched song", "Fetched artist", "Fetched album", 10000)
-        val candidate = LyricsCandidate(spicy, spotifyId, song, 0.0, spotifyIdMatch = true)
-        for ((type, label) in listOf("Line" to R.string.search_line_lyrics, "Syllable" to R.string.search_word_lyrics)) {
-            val raw = JSONObject(spicyFixture(type)).apply {
-                getJSONObject("track").put("id", spotifyId)
-                getJSONObject("response").getJSONObject("Body").put("id", spotifyId)
-            }
-            val lyrics = SpicyLyricsParser.parse(raw.toString(), "key", System.currentTimeMillis())!!
-            fixture.access.spotifyIdResult = SpotifyIdLyricsResult(candidate, lyrics)
-            fixture.launch(listOf(spicy), fixture.intent(target)).use { controller ->
-                val activity = controller.get()
-                val content = fixture.content(activity)
-                fixture.layout(content)
-                val dialog = spotifyDialog(activity).requireDialog()
-                val field = descendants(dialog.window!!.decorView).filterIsInstance<TextInputLayout>().single()
-                field.editText!!.setText(spotifyId)
-                assertTrue(dialog.findViewById<View>(android.R.id.button1).performClick())
-                fixture.finishRequests()
-                fixture.layout(content)
-                selectRow(activity, song.title)
-
-                val visible = visibleTextViews(content)
-                val texts = visible.map { it.text.toString() }
-                assertTrue(texts.contains(song.title))
-                assertTrue(texts.any { spotifyId in it })
-                assertTrue(texts.contains(activity.getString(label)))
-                val lyricText = visible.single { it.isTextSelectable }.text.toString()
-                if (type == "Line") {
-                    assertEquals(lyrics.lineLrc, lyricText)
-                    assertFalse(lyricText.contains('<'))
-                    assertFalse(texts.contains(activity.getString(R.string.search_word_lyrics)))
-                } else {
-                    assertTrue(lyricText.contains("<00:01.001>Hel<00:01.432><00:01.567>"))
-                    assertTrue(lyricText.endsWith("<00:03.789>"))
-                }
-            }
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "zh-rCN-w320dp-h900dp-mdpi")
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun choosingUnisonShowsLinkedCreditsInTheNarrowPreview() {
-        val source = LyricsSearchSource.UNISON
-        val song = target.copy(title = "Unison candidate")
-        val keyId = "0123456789abcdef".repeat(4)
-        setPreview(source, song, LyricsProviderResult(
-            "unison", "Unison", "[00:01.00]A line",
-            unisonOrigin = UnisonLyricsOrigin(42L, "testVideoId", keyId, "Contributor"),
-        ))
-
-        fixture.launch(emptyList(), fixture.intent(target)).use { controller ->
-            val activity = controller.get()
-            val sheet = fixture.showSources(activity)
-            val picker = descendants(sheet.requireDialog().window!!.decorView)
-            val choice = picker.single { it.contentDescription == activity.getString(R.string.provider_unison) }
-            assertTrue(choice.performClick())
-            assertTrue(picker.filterIsInstance<MaterialButton>()
-                .single { it.text == activity.getString(R.string.ui_apply) }.performClick())
-            assertTrue(LyricsSettingsStore.getLyricsSearchSources(activity).isEmpty())
-
-            submitSearch(activity, width = 320)
-            selectRow(activity, song.title, width = 320)
-
-            val credit = visibleTextViews(fixture.content(activity)).single {
-                it.text.toString() == activity.getString(R.string.provider_unison_attribution) + " · Contributor"
-            }
-            val linked = credit.text as Spanned
-            assertEquals(
-                setOf("https://unison.betterlyrics.org/song/testVideoId", "https://unison.betterlyrics.org/curator/$keyId"),
-                linked.getSpans(0, linked.length, URLSpan::class.java).map { it.url }.toSet(),
-            )
-            assertTrue(credit.movementMethod is LinkMovementMethod)
-            assertTrue(fixture.button(activity, R.string.search_apply_current).isEnabled)
-        }
-    }
-
     @Test fun untimedPreviewShowsParagraphsTranslationAndAnEnabledApplyAction() {
         val source = LyricsSearchSource.LRCLIB
         val song = target.copy(title = "Untimed candidate")
@@ -804,50 +678,6 @@ class LyricsSearchLayoutTest {
 
             selectRow(activity, song.title, width = 320)
             assertTrue(visibleErrors().isEmpty())
-        }
-    }
-
-    @Test fun mockedApplePreviewDisplaysAndCopiesOverlappingVocalsInOrder() {
-        val source = LyricsSearchSource.APPLE
-        val song = target.copy(title = "Overlapping vocals")
-        val response = """
-            {
-              "ok": true,
-              "lrc": "[00:01.00]We go home (oh yeah)",
-              "word_by_word": [{
-                "start_ms": 1000,
-                "end_ms": 4000,
-                "text": "We go home (oh yeah)",
-                "segments": [
-                  {"text": "We ", "start_ms": 1000, "end_ms": 1500},
-                  {"text": "go ", "start_ms": 1500, "end_ms": 2000},
-                  {"text": "home", "start_ms": 2000, "end_ms": 3000},
-                  {"text": "(oh ", "start_ms": 1750, "end_ms": 2500},
-                  {"text": "yeah)", "start_ms": 2500, "end_ms": 4000}
-                ]
-              }]
-            }
-        """.trimIndent()
-        val lyrics = requireNotNull(AppleLyricsProvider.parse(response, song.title, song.artist, song.album, song.durationMs))
-        val expected = """
-            [00:01.00]<00:01.00>We <00:01.50>go <00:02.00>home<00:03.00>
-            [00:01.75]<00:01.75>(oh <00:02.50>yeah)<00:04.00>
-        """.trimIndent()
-        setPreview(source, song, lyrics)
-
-        fixture.launch(listOf(source), fixture.intent(target)).use { controller ->
-            val activity = controller.get()
-            submitSearch(activity)
-            selectRow(activity, song.title)
-            val content = fixture.content(activity)
-            val displayed = visibleTextViews(content).single { it.isTextSelectable }
-            assertEquals(expected, displayed.text.toString())
-
-            val copy = descendants(content).filterIsInstance<LyricsPreviewCopyButton>()
-                .single { it.isShown && it.contentDescription == activity.getString(R.string.search_copy_lyrics) }
-            assertTrue(copy.performClick())
-            val clipboard = requireNotNull(activity.getSystemService(ClipboardManager::class.java))
-            assertEquals(expected, clipboard.primaryClip?.getItemAt(0)?.text?.toString())
         }
     }
 

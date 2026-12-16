@@ -54,15 +54,14 @@ class LyricsSettingsStoreTest {
     fun setLyricsSearchSources_roundTripsInExactOrderAndMirrorsFirstSource() {
         val sources = listOf(
             LyricsSearchSource.LRCLIB,
-            LyricsSearchSource.NETEASE,
-            LyricsSearchSource.MUSIXMATCH
+            LyricsSearchSource.NETEASE
         )
 
         LyricsSettingsStore.setLyricsSearchSources(context, sources)
 
         assertEquals(sources, LyricsSettingsStore.getLyricsSearchSources(context))
         val preferences = context.getSharedPreferences("lyrics_settings", Context.MODE_PRIVATE)
-        assertEquals("lrclib,netease,musixmatch", preferences.getString("lyrics_source_order", null))
+        assertEquals("lrclib,netease", preferences.getString("lyrics_source_order", null))
         assertEquals("lrclib", preferences.getString("lyrics_source", null))
     }
 
@@ -164,13 +163,13 @@ class LyricsSettingsStoreTest {
         context.getSharedPreferences("lyrics_settings", Context.MODE_PRIVATE).edit()
             .putString(
                 "lyrics_source_order",
-                "lrclib,unknown-provider,lrclib,local_only,,musixmatch"
+                "lrclib,unknown-provider,lrclib,local_only,,netease"
             )
             .putString("lyrics_source", LyricsSearchSource.LOCAL_ONLY.key)
             .commit()
 
         assertEquals(
-            listOf(LyricsSearchSource.LRCLIB, LyricsSearchSource.MUSIXMATCH),
+            listOf(LyricsSearchSource.LRCLIB, LyricsSearchSource.NETEASE),
             LyricsSettingsStore.getLyricsSearchSources(context)
         )
         assertTrue(LyricsSettingsStore.isAutoSearchOnlineEnabled(context))
@@ -204,7 +203,7 @@ class LyricsSettingsStoreTest {
 
     @Test
     fun setAutoSearchOnlineEnabled_falsePreservesOrderForManualSearch() {
-        val sources = listOf(LyricsSearchSource.MUSIXMATCH, LyricsSearchSource.LRCLIB)
+        val sources = listOf(LyricsSearchSource.NETEASE, LyricsSearchSource.LRCLIB)
         LyricsSettingsStore.setLyricsSearchSources(context, sources)
         LyricsSettingsStore.setAutoSearchOnlineEnabled(context, false)
 
@@ -215,7 +214,7 @@ class LyricsSettingsStoreTest {
 
     @Test
     fun setAutoSearchOnlineEnabled_truePreservesExistingOrder() {
-        val sources = listOf(LyricsSearchSource.LRCLIB, LyricsSearchSource.MUSIXMATCH)
+        val sources = listOf(LyricsSearchSource.LRCLIB, LyricsSearchSource.NETEASE)
         LyricsSettingsStore.setLyricsSearchSources(context, sources)
         LyricsSettingsStore.setAutoSearchOnlineEnabled(context, false)
 
@@ -260,7 +259,7 @@ class LyricsSettingsStoreTest {
         LyricsSettingsStore.setAutoSearchOnlineEnabled(context, false)
         LyricsSettingsStore.setLyricsSearchSources(
             context,
-            listOf(LyricsSearchSource.MUSIXMATCH, LyricsSearchSource.LRCLIB)
+            listOf(LyricsSearchSource.NETEASE, LyricsSearchSource.LRCLIB)
         )
 
         assertFalse(LyricsSettingsStore.isAutoSearchOnlineEnabled(context))

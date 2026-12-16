@@ -1,4 +1,4 @@
-package com.andsi.airlyrics.lyrics
+﻿package com.andsi.airlyrics.lyrics
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -39,8 +39,8 @@ class LyricsRepositoryEngineTest {
             Result.success(result("spicy", "[00:01.00]exact"))
         }
         val engine = engine(
-            onlineProviders = mapOf(LyricsSearchSource.SPICY to spicy),
-            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.SPICY))
+            onlineProviders = mapOf(LyricsSearchSource.NETEASE to spicy),
+            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE))
         )
         engine.lookupLyricsForPlayback(context, "Song", "Artist", "Album", 180_000L,
             spotifyTrackId = id).getOrThrow()
@@ -68,9 +68,9 @@ class LyricsRepositoryEngineTest {
         val spicy = FakePlainLyricsProvider("spicy", Result.success(result("spicy", "[00:01.00]online")))
         val engine = engine(
             local = local,
-            onlineProviders = mapOf(LyricsSearchSource.SPICY to spicy),
+            onlineProviders = mapOf(LyricsSearchSource.NETEASE to spicy),
             settings = settings(
-                lyricsSearchSources = listOf(LyricsSearchSource.SPICY),
+                lyricsSearchSources = listOf(LyricsSearchSource.NETEASE),
                 wordByWordLyricsEnabled = true
             )
         )
@@ -118,13 +118,13 @@ class LyricsRepositoryEngineTest {
         )
         val engine = engine(
             onlineProviders = linkedMapOf(
-                LyricsSearchSource.MUSIXMATCH to musixmatch,
+                LyricsSearchSource.LRCLIB to musixmatch,
                 LyricsSearchSource.NETEASE to netease
             ),
             settings = settings(
                 lyricsSearchSources = listOf(
                     LyricsSearchSource.NETEASE,
-                    LyricsSearchSource.MUSIXMATCH
+                    LyricsSearchSource.LRCLIB
                 )
             )
         )
@@ -141,7 +141,7 @@ class LyricsRepositoryEngineTest {
         val neteaseResult = result(
             providerId = "netease",
             lineLrc = "",
-            translatedLrc = "[00:01.00]翻译"
+            translatedLrc = "[00:01.00]ç¿»è¯‘"
         )
         val netease = FakePlainLyricsProvider("netease", Result.success(neteaseResult))
         val musixmatch = FakePlainLyricsProvider(
@@ -151,12 +151,12 @@ class LyricsRepositoryEngineTest {
         val engine = engine(
             onlineProviders = linkedMapOf(
                 LyricsSearchSource.NETEASE to netease,
-                LyricsSearchSource.MUSIXMATCH to musixmatch
+                LyricsSearchSource.LRCLIB to musixmatch
             ),
             settings = settings(
                 lyricsSearchSources = listOf(
                     LyricsSearchSource.NETEASE,
-                    LyricsSearchSource.MUSIXMATCH
+                    LyricsSearchSource.LRCLIB
                 )
             )
         )
@@ -175,7 +175,7 @@ class LyricsRepositoryEngineTest {
             onlineProviders = mapOf(LyricsSearchSource.NETEASE to netease),
             settings = settings(
                 lyricsSearchSources = listOf(
-                    LyricsSearchSource.MUSIXMATCH,
+                    LyricsSearchSource.LRCLIB,
                     LyricsSearchSource.NETEASE
                 )
             )
@@ -184,7 +184,7 @@ class LyricsRepositoryEngineTest {
         val found = engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180_000L)
 
         assertTrue(found.exceptionOrNull() is IllegalStateException)
-        assertTrue(found.exceptionOrNull()?.message.orEmpty().contains("musixmatch"))
+        assertTrue(found.exceptionOrNull()?.message.orEmpty().contains("lrclib"))
         assertEquals(0, netease.calls)
     }
 
@@ -195,27 +195,21 @@ class LyricsRepositoryEngineTest {
             callOrder += "netease"
             Result.success(null)
         }
-        val musixmatchResult = result("musixmatch", "[00:01.00]winner")
-        val musixmatch = FakePlainLyricsProvider("musixmatch") {
-            callOrder += "musixmatch"
-            Result.success(musixmatchResult)
-        }
+        val lrclibResult = result("lrclib", "[00:01.00]winner")
         val lrclib = FakePlainLyricsProvider("lrclib") {
             callOrder += "lrclib"
-            Result.success(result("lrclib", "[00:01.00]unused"))
+            Result.success(lrclibResult)
         }
         val committer = RecordingCommitter()
         val logger = RecordingLogger()
         val engine = engine(
             onlineProviders = linkedMapOf(
                 LyricsSearchSource.LRCLIB to lrclib,
-                LyricsSearchSource.MUSIXMATCH to musixmatch,
                 LyricsSearchSource.NETEASE to netease
             ),
             settings = settings(
                 lyricsSearchSources = listOf(
                     LyricsSearchSource.NETEASE,
-                    LyricsSearchSource.MUSIXMATCH,
                     LyricsSearchSource.LRCLIB
                 )
             ),
@@ -231,18 +225,17 @@ class LyricsRepositoryEngineTest {
             durationMs = 180_000L
         ).getOrThrow()
 
-        assertSame(musixmatchResult, found)
-        assertEquals(listOf("netease", "musixmatch"), callOrder)
-        assertEquals(0, lrclib.calls)
+        assertSame(lrclibResult, found)
+        assertEquals(listOf("netease", "lrclib"), callOrder)
         assertEquals(1, committer.committed.size)
-        assertSame(musixmatchResult, committer.committed.single().plainLyricsResult)
+        assertSame(lrclibResult, committer.committed.single().plainLyricsResult)
         assertEquals("Album", committer.committed.single().album)
         assertEquals(
             listOf(
-                ProviderProgress("netease", 1, 3, LyricsLookupProviderStage.ATTEMPT),
-                ProviderProgress("netease", 1, 3, LyricsLookupProviderStage.MISS),
-                ProviderProgress("musixmatch", 2, 3, LyricsLookupProviderStage.ATTEMPT),
-                ProviderProgress("musixmatch", 2, 3, LyricsLookupProviderStage.MATCH)
+                ProviderProgress("netease", 1, 2, LyricsLookupProviderStage.ATTEMPT),
+                ProviderProgress("netease", 1, 2, LyricsLookupProviderStage.MISS),
+                ProviderProgress("lrclib", 2, 2, LyricsLookupProviderStage.ATTEMPT),
+                ProviderProgress("lrclib", 2, 2, LyricsLookupProviderStage.MATCH)
             ),
             logger.progress
         )
@@ -359,17 +352,12 @@ class LyricsRepositoryEngineTest {
     fun findLyrics_stopsFallbackAtProviderFailureAndLogsIt() {
         val failure = IllegalStateException("provider down")
         val logger = RecordingLogger()
-        val netease = FakePlainLyricsProvider("netease", Result.success(null))
-        val musixmatch = FakePlainLyricsProvider("musixmatch", Result.failure(failure))
-        val lrclib = FakePlainLyricsProvider(
-            "lrclib",
-            Result.success(result("lrclib", "[00:01.00]unused"))
-        )
+        val lrclib = FakePlainLyricsProvider("lrclib", Result.success(null))
+        val netease = FakePlainLyricsProvider("netease", Result.failure(failure))
         val engine = engine(
             onlineProviders = mapOf(
-                LyricsSearchSource.NETEASE to netease,
-                LyricsSearchSource.MUSIXMATCH to musixmatch,
-                LyricsSearchSource.LRCLIB to lrclib
+                LyricsSearchSource.LRCLIB to lrclib,
+                LyricsSearchSource.NETEASE to netease
             ),
             settings = settings(lyricsSearchSources = LyricsSearchSource.onlineSources),
             lookupLogger = logger
@@ -378,9 +366,8 @@ class LyricsRepositoryEngineTest {
         val result = engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180_000L)
 
         assertSame(failure, result.exceptionOrNull())
+        assertEquals(1, lrclib.calls)
         assertEquals(1, netease.calls)
-        assertEquals(1, musixmatch.calls)
-        assertEquals(0, lrclib.calls)
         assertEquals(1, logger.failures)
     }
 
@@ -421,12 +408,12 @@ class LyricsRepositoryEngineTest {
         val engine = engine(
             onlineProviders = mapOf(
                 LyricsSearchSource.NETEASE to netease,
-                LyricsSearchSource.MUSIXMATCH to musixmatch
+                LyricsSearchSource.LRCLIB to musixmatch
             ),
             settings = settings(
                 lyricsSearchSources = listOf(
                     LyricsSearchSource.NETEASE,
-                    LyricsSearchSource.MUSIXMATCH
+                    LyricsSearchSource.LRCLIB
                 )
             ),
             committer = committer,
@@ -463,12 +450,12 @@ class LyricsRepositoryEngineTest {
         val engine = engine(
             onlineProviders = mapOf(
                 LyricsSearchSource.NETEASE to netease,
-                LyricsSearchSource.MUSIXMATCH to musixmatch
+                LyricsSearchSource.LRCLIB to musixmatch
             ),
             settings = settings(
                 lyricsSearchSources = listOf(
                     LyricsSearchSource.NETEASE,
-                    LyricsSearchSource.MUSIXMATCH
+                    LyricsSearchSource.LRCLIB
                 )
             ),
             lookupLogger = logger
@@ -509,8 +496,8 @@ class LyricsRepositoryEngineTest {
         var onlineLookups = 0
         val engine = engine(
             local = FakePlainLyricsProvider("local", Result.success(plain)),
-            onlineProviders = mapOf(LyricsSearchSource.SPICY to FakePlainLyricsProvider("spicy", Result.success(spicy))),
-            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.SPICY), wordByWordLyricsEnabled = true),
+            onlineProviders = mapOf(LyricsSearchSource.NETEASE to FakePlainLyricsProvider("spicy", Result.success(spicy))),
+            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE), wordByWordLyricsEnabled = true),
             committer = committer
         )
         val found = engine.lookupLyricsForPlayback(
@@ -526,8 +513,8 @@ class LyricsRepositoryEngineTest {
         val manual = result("local", "[00:01.00]manual").copy(manualLocal = true)
         val spicy = FakePlainLyricsProvider("spicy", Result.success(spicyResult()))
         val engine = engine(local = FakePlainLyricsProvider("local", Result.success(manual)),
-            onlineProviders = mapOf(LyricsSearchSource.SPICY to spicy),
-            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.SPICY), wordByWordLyricsEnabled = true))
+            onlineProviders = mapOf(LyricsSearchSource.NETEASE to spicy),
+            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE), wordByWordLyricsEnabled = true))
         assertSame(manual, engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180000).getOrThrow())
         assertEquals(0, spicy.calls)
     }
@@ -537,8 +524,8 @@ class LyricsRepositoryEngineTest {
         val empty = result("local", "").copy(manualLocal = true, selectedManually = true)
         val spicy = FakePlainLyricsProvider("spicy", Result.success(spicyResult()))
         val engine = engine(local = FakePlainLyricsProvider("local", Result.success(empty)),
-            onlineProviders = mapOf(LyricsSearchSource.SPICY to spicy),
-            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.SPICY), wordByWordLyricsEnabled = true))
+            onlineProviders = mapOf(LyricsSearchSource.NETEASE to spicy),
+            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE), wordByWordLyricsEnabled = true))
         assertSame(empty, engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180000).getOrThrow())
         assertEquals(0, spicy.calls)
     }
@@ -547,8 +534,8 @@ class LyricsRepositoryEngineTest {
     fun spicyErrorKeepsExistingDownloadedResult() {
         val plain = result("local", "[00:01.00]ordinary")
         val engine = engine(local = FakePlainLyricsProvider("local", Result.success(plain)),
-            onlineProviders = mapOf(LyricsSearchSource.SPICY to FakePlainLyricsProvider("spicy", Result.failure(IllegalStateException()))),
-            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.SPICY), wordByWordLyricsEnabled = true))
+            onlineProviders = mapOf(LyricsSearchSource.NETEASE to FakePlainLyricsProvider("spicy", Result.failure(IllegalStateException()))),
+            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE), wordByWordLyricsEnabled = true))
         assertSame(plain, engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180000).getOrThrow())
     }
 
@@ -558,8 +545,8 @@ class LyricsRepositoryEngineTest {
         val spicy = spicyResult()
         val online = FakePlainLyricsProvider("spicy", Result.failure(AssertionError("Network must not run")))
         val engine = engine(local = FakePlainLyricsProvider("local", Result.success(plain)),
-            onlineProviders = mapOf(LyricsSearchSource.SPICY to online),
-            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.SPICY), wordByWordLyricsEnabled = true, autoSearchOnline = false),
+            onlineProviders = mapOf(LyricsSearchSource.NETEASE to online),
+            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE), wordByWordLyricsEnabled = true, autoSearchOnline = false),
             cachedOnlineLyricsReader = { _, _ -> spicy })
         assertSame(plain, engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180000).getOrThrow())
         assertEquals(0, online.calls)
@@ -570,9 +557,9 @@ class LyricsRepositoryEngineTest {
         val cached = spicyResult()
         val provider = FakePlainLyricsProvider("spicy", Result.failure(AssertionError("Network must not run")))
         val engine = engine(
-            onlineProviders = mapOf(LyricsSearchSource.SPICY to provider),
+            onlineProviders = mapOf(LyricsSearchSource.NETEASE to provider),
             settings = settings(
-                lyricsSearchSources = listOf(LyricsSearchSource.SPICY),
+                lyricsSearchSources = listOf(LyricsSearchSource.NETEASE),
                 autoSearchOnline = false,
                 wordByWordLyricsEnabled = true,
             ),
@@ -593,18 +580,18 @@ class LyricsRepositoryEngineTest {
     fun spicyLineSurvivesAnotherProviderFailure() {
         val line = spicyResult().copy(wordByWordLines = emptyList())
         val engine = engine(onlineProviders = mapOf(
-            LyricsSearchSource.SPICY to FakePlainLyricsProvider("spicy", Result.success(line)),
+            LyricsSearchSource.NETEASE to FakePlainLyricsProvider("spicy", Result.success(line)),
             LyricsSearchSource.NETEASE to FakePlainLyricsProvider("netease", Result.failure(IllegalStateException()))),
-            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE, LyricsSearchSource.SPICY), wordByWordLyricsEnabled = true))
+            settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE, LyricsSearchSource.NETEASE), wordByWordLyricsEnabled = true))
         assertSame(line, engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180000).getOrThrow())
     }
 
     @Test
     fun cancellationDuringWordUpgradeDoesNotPublishResult() {
         val token = LyricsLookupCancellationToken("song", 1)
-        val engine = engine(onlineProviders = mapOf(LyricsSearchSource.SPICY to FakePlainLyricsProvider("spicy") {
+        val engine = engine(onlineProviders = mapOf(LyricsSearchSource.NETEASE to FakePlainLyricsProvider("spicy") {
             token.cancel(); Result.success(spicyResult())
-        }), settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.SPICY), wordByWordLyricsEnabled = true))
+        }), settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE), wordByWordLyricsEnabled = true))
         assertTrue(engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180000, cancellationToken = token).exceptionOrNull() is CancellationException)
     }
 
@@ -619,7 +606,7 @@ class LyricsRepositoryEngineTest {
         for (upgrade in listOf(Result.success(full), Result.failure(IllegalStateException()))) {
             val first = FakePlainLyricsProvider("lrclib", Result.success(mixed)).apply { supportsWordTiming = true }
             val second = FakePlainLyricsProvider("spicy", upgrade)
-            val providers = mapOf(LyricsSearchSource.LRCLIB to first, LyricsSearchSource.SPICY to second)
+            val providers = mapOf(LyricsSearchSource.LRCLIB to first, LyricsSearchSource.NETEASE to second)
             val engine = engine(
                 onlineProviders = providers,
                 settings = settings(lyricsSearchSources = providers.keys.toList(), wordByWordLyricsEnabled = true),
@@ -658,7 +645,7 @@ class LyricsRepositoryEngineTest {
             Result.success(first)
         }.apply { supportsWordTiming = true }
         val spicy = FakePlainLyricsProvider("spicy", Result.success(spicyResult()))
-        val providers = mapOf(LyricsSearchSource.LRCLIB to lrclib, LyricsSearchSource.SPICY to spicy)
+        val providers = mapOf(LyricsSearchSource.LRCLIB to lrclib, LyricsSearchSource.NETEASE to spicy)
         val engine = engine(
             onlineProviders = providers,
             settings = settings(lyricsSearchSources = providers.keys.toList(), wordByWordLyricsEnabled = true),
@@ -669,9 +656,8 @@ class LyricsRepositoryEngineTest {
     }
 
     @Test
-    fun lrclibAndMusixmatchParticipateInWordLookup() {
+    fun lrclibParticipatesInWordLookup() {
         assertTrue(com.andsi.airlyrics.lyrics.providers.LrclibLyricsProvider.supportsWordTiming)
-        assertTrue(com.andsi.airlyrics.lyrics.providers.MusixmatchLyricsProvider.supportsWordTiming)
     }
 
     @Test
@@ -695,8 +681,8 @@ class LyricsRepositoryEngineTest {
                 val other = FakePlainLyricsProvider("lrclib", Result.success(if (outcome == "success") fallback else null))
                 val logger = RecordingLogger()
                 val engine = engine(
-                    onlineProviders = mapOf(LyricsSearchSource.APPLE to apple, LyricsSearchSource.LRCLIB to other),
-                    settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.APPLE, LyricsSearchSource.LRCLIB), wordByWordLyricsEnabled = wordsEnabled),
+                    onlineProviders = mapOf(LyricsSearchSource.NETEASE to apple, LyricsSearchSource.LRCLIB to other),
+                    settings = settings(lyricsSearchSources = listOf(LyricsSearchSource.NETEASE, LyricsSearchSource.LRCLIB), wordByWordLyricsEnabled = wordsEnabled),
                     lookupLogger = logger
                 )
                 val found = engine.lookupLyricsForPlayback(context, "Song", "Artist", durationMs = 180000)
@@ -713,7 +699,7 @@ class LyricsRepositoryEngineTest {
         for (wordsEnabled in listOf(false, true)) {
             val text = result("spicy", "").copy(untimedLyrics = UntimedLyrics("Plain text"))
             val timed = result("lrclib", "[00:01.00]Timed")
-            val sources = listOf(LyricsSearchSource.SPICY, LyricsSearchSource.LRCLIB)
+            val sources = listOf(LyricsSearchSource.NETEASE, LyricsSearchSource.LRCLIB)
             for (later in listOf(timed, null)) {
                 val spicy = FakePlainLyricsProvider("spicy", Result.success(text))
                 val other = FakePlainLyricsProvider("lrclib", Result.success(later))

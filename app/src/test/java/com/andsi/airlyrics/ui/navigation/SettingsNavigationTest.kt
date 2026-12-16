@@ -11,8 +11,7 @@ class SettingsNavigationTest {
             SettingsSubPage.HOME to SettingsSubPage.LYRICS,
             SettingsSubPage.HOME to SettingsSubPage.SYSTEM,
             SettingsSubPage.HOME to SettingsSubPage.ABOUT,
-            SettingsSubPage.LYRICS to SettingsSubPage.SAVED_LYRICS,
-            SettingsSubPage.LYRICS to SettingsSubPage.APPLE_ACCOUNT
+            SettingsSubPage.LYRICS to SettingsSubPage.SAVED_LYRICS
         )
 
         routes.forEach { (parent, child) ->
