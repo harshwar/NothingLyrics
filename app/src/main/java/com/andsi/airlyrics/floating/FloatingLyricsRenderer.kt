@@ -278,7 +278,7 @@ internal class FloatingLyricsRenderer(
         return when (settings.displayMode) {
             RomanizationDisplayMode.ORIGINAL -> line
             RomanizationDisplayMode.ROMANIZED -> rom
-            RomanizationDisplayMode.BOTH, RomanizationDisplayMode.AUTOMATIC -> "$line\n$rom"
+            RomanizationDisplayMode.BOTH, RomanizationDisplayMode.AUTOMATIC -> "$rom\n$line"
         }
     }
 
@@ -307,10 +307,10 @@ internal class FloatingLyricsRenderer(
                         RomanizationDisplayMode.ORIGINAL -> sb.append(line)
                         RomanizationDisplayMode.ROMANIZED -> sb.append(rom)
                         RomanizationDisplayMode.BOTH, RomanizationDisplayMode.AUTOMATIC -> {
-                            sb.append(line)
+                            sb.append(rom)
                             sb.append('\n')
                             val start = sb.length
-                            sb.append(rom)
+                            sb.append(line)
                             sb.setSpan(RelativeSizeSpan(0.8f), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                             sb.setSpan(ForegroundColorSpan(secondaryColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                         }
@@ -495,10 +495,47 @@ internal class FloatingLyricsRenderer(
         else currentMessage?.invoke().orEmpty()
     }
 
+    private fun romanizedPlainLines(): List<LrcLine> {
+        val settings = romanizationSettingsProvider()
+        if (settings.displayMode == RomanizationDisplayMode.ORIGINAL) return currentPlainLines
+        return currentPlainLines.map { line ->
+            if (line.isMetadata || line.text.isBlank()) line
+            else line.copy(text = applyRomanizationPlain(line.text.trim()))
+        }
+    }
+
+    private fun romanizedForLine(line: String): String? {
+        if (line.isBlank()) return null
+        val settings = romanizationSettingsProvider()
+        if (settings.displayMode == RomanizationDisplayMode.ORIGINAL) return null
+        val script = RomanizationEngine.detectScript(line)
+        if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) return null
+        val rom = RomanizationEngine.romanize(line, RomanizationOptions(indicStyle = settings.indicStyle)).text
+        return rom.takeIf { it.isNotBlank() && it != line }
+    }
+
+    private fun wrapWithRomanization(original: String, renderedOriginal: CharSequence): CharSequence {
+        val rom = romanizedForLine(original) ?: return renderedOriginal
+        val settings = romanizationSettingsProvider()
+        return when (settings.displayMode) {
+            RomanizationDisplayMode.ORIGINAL -> renderedOriginal
+            RomanizationDisplayMode.ROMANIZED -> rom
+            RomanizationDisplayMode.BOTH, RomanizationDisplayMode.AUTOMATIC -> {
+                SpannableStringBuilder().apply {
+                    append(rom)
+                    append('\n')
+                    val start = length
+                    append(renderedOriginal)
+                    setSpan(RelativeSizeSpan(0.8f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+            }
+        }
+    }
+
     private fun renderPlainTextAtIndex(index: Int): CharSequence {
         if (usesLineEffects()) {
             return spicyLineText(LineLyricsDisplayFormatter.formatWithTiming(
-                plainLines = currentPlainLines,
+                plainLines = romanizedPlainLines(),
                 currentIndex = index,
                 contentMode = contentModeProvider(),
                 scriptPreference = scriptPreferenceProvider(),
@@ -546,12 +583,13 @@ internal class FloatingLyricsRenderer(
                 (rendered.secondary == null && rendered.primary != original)
             rendered.forEachDisplayPart { partIndex, part ->
                 val isTranslation = partIndex == 1 || showsTranslationOnly
-                renderedLines += when {
+                val baseRendered: CharSequence = when {
                     wordByWordLine == null -> part
                     !isTranslation -> wordByWordLineSpan(wordByWordLine, part, positionMs)
                     wordByWordLine.translatedSegments.isEmpty() -> part
                     else -> wordByWordLineSpan(wordByWordLine, part, positionMs, wordByWordLine.translatedSegments)
                 }
+                renderedLines += if (!isTranslation) wrapWithRomanization(part, baseRendered) else baseRendered
             }
         }
 
@@ -625,9 +663,9 @@ internal class FloatingLyricsRenderer(
             if (original.isBlank()) {
                 null
             } else if (visibleIndex == index) {
-                wordByWordLineSpan(wordByWordLine, original, positionMs)
+                wrapWithRomanization(original, wordByWordLineSpan(wordByWordLine, original, positionMs))
             } else {
-                original
+                applyRomanizationPlain(original)
             }
         }
 
@@ -819,9 +857,9 @@ internal class FloatingLyricsRenderer(
         val isWordByWordTick = isWordByWordActive()
         val sameLyrics = displayedInterlude == null && textKey == lastRenderedText
         if (sameLyrics && text.isEmpty()) return
-        if (usesSpicyLines()) {
+        if (usesSpicyLines() && sameLyrics) {
             val view = textViewProvider()!!
-            if (!sameLyrics || !sameSpicyLineSpans(view.text, text)) setTextImmediately(text)
+            if (!sameSpicyLineSpans(view.text, text)) setTextImmediately(text)
             else updateSpicyPlayback()
             return
         }
@@ -943,7 +981,12 @@ internal class FloatingLyricsRenderer(
         }
 
         val density = view.resources.displayMetrics.density
-        val travelPx = spec.travelDp * density * spec.motionIntensity
+        val effectiveTravelDp = when {
+            spec.travelDp > 0f -> spec.travelDp.coerceAtLeast(6f)
+            spec.lineStyle == LineChangeStyle.TYPEWRITER -> 8f
+            else -> 0f
+        }
+        val travelPx = effectiveTravelDp * density * spec.motionIntensity
         val interpolator = spec.interpolator()
         val strip = verticalStripProvider()
         if (strip != null && strip.visibility == android.view.View.VISIBLE) {
@@ -1027,6 +1070,10 @@ internal class FloatingLyricsRenderer(
 
     private fun cancelTextAnimation(view: TextView) {
         view.animate().cancel()
+        view.translationX = 0f
+        view.translationY = 0f
+        view.scaleX = 1f
+        view.scaleY = 1f
         (view as? LyricsTextAnimationTarget)?.cancelLyricsTextAnimation()
     }
 

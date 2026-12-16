@@ -18,9 +18,9 @@ internal open class RotatingContentLayout(private val content: View) : ViewGroup
     private var previewHeightLimit: Int? = null
 
     var preferredWidth = 0
-        private set
+        protected set
     var preferredHeight = 0
-        private set
+        protected set
 
     var previewWidthPercent: Int = 100
         set(percent) {

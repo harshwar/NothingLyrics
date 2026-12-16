@@ -406,6 +406,7 @@ internal class FloatingLyricsWindow(
         val frame = content ?: return true
         val ok = runCatching {
             renderStyle(frame, frame.style, force = true)
+            frame.strip.invalidate()
             true
         }.getOrDefault(false)
         grabHandleWindow?.refreshTheme()
@@ -533,9 +534,12 @@ internal class FloatingLyricsWindow(
         val glowChanged = previous?.glow != style.glow
         if (glowChanged) view.updateLyricsGlow(style.glow)
 
+        val verticalChanged = force || frame.isVerticalStrip != isVerticalStrip
+        frame.isVerticalStrip = isVerticalStrip
+
         val layout = style.layout
         val layoutChanged = previousLayout != layout
-        if (layoutChanged) applyWindowLayout(frame, layout)
+        if (layoutChanged || verticalChanged) applyWindowLayout(frame, layout)
 
         frame.lyrics.visibility = if (isVerticalStrip) View.GONE else View.VISIBLE
         frame.strip.visibility = if (isVerticalStrip) View.VISIBLE else View.GONE
@@ -543,6 +547,7 @@ internal class FloatingLyricsWindow(
         frame.strip.panelMode = effectivePanelMode
         frame.strip.panelAlpha = style.backgroundAlpha
         frame.strip.textSizeSp = style.textSizeSp
+        frame.strip.invalidate()
 
         val backgroundPlacementChanged =
             previous?.backgroundEnabled != effectivePanelMode || previousLayout?.isAxisAligned != layout.isAxisAligned
@@ -557,7 +562,7 @@ internal class FloatingLyricsWindow(
         ) {
             applyBackgroundBlur(frame)
         }
-        return sizeChanged || fontChanged || glowChanged || layoutChanged
+        return sizeChanged || fontChanged || glowChanged || layoutChanged || verticalChanged
     }
 
     private fun applyWindowLayout(frame: OverlayContent, layout: FloatingLyricsLayout) {
@@ -949,6 +954,7 @@ internal class FloatingLyricsWindow(
     ) : RotatingContentLayout(lyrics) {
         var style = savedStyle
         var layout = style.layout
+        var isVerticalStrip = false
         private var grabActiveOutline = false
         private var editActiveOutline = false
         private val outlineRect = RectF()
@@ -1011,6 +1017,17 @@ internal class FloatingLyricsWindow(
         }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (isVerticalStrip) {
+                strip.measure(widthMeasureSpec, heightMeasureSpec)
+                preferredWidth = strip.measuredWidth
+                preferredHeight = strip.measuredHeight
+                setMeasuredDimension(preferredWidth, preferredHeight)
+                obliqueBlur?.measure(
+                    MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY)
+                )
+                return
+            }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             obliqueBlur?.measure(
                 MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
@@ -1019,6 +1036,20 @@ internal class FloatingLyricsWindow(
         }
 
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            if (isVerticalStrip) {
+                strip.layout(0, 0, width, height)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+                    obliqueBlur?.let { blur ->
+                        blur.layout(0, 0, width, height)
+                        blur.updateRegion(strip)
+                    }
+                }
+                if (Build.VERSION.SDK_INT >= 33 && !appliedTouchRegion.isEmpty) {
+                    rootSurfaceControl?.setTouchableRegion(null)
+                    appliedTouchRegion.setEmpty()
+                }
+                return
+            }
             super.onLayout(changed, left, top, right, bottom)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
                 obliqueBlur?.let { blur ->

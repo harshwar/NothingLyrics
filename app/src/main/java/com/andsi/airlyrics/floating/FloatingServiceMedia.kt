@@ -63,7 +63,10 @@ internal fun FloatingLyricsService.refreshSelectedCurrentMediaInfo() {
 internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo): Boolean {
     if (media.title.isBlank()) return false
     if (!shouldAcceptMediaUpdate(media.sourcePackage)) return false
-    if (!mediaSnapshotGate.markAcceptedIfFresh(media)) return false
+    if (!mediaSnapshotGate.markAcceptedIfFresh(media)) {
+        updateColourEngineForMedia(media)
+        return false
+    }
 
     val song = media.toSongIdentity()
     if (currentMedia.isEmpty || !currentMedia.toSongIdentity().matchesTitleAndArtist(song)) {
@@ -245,8 +248,10 @@ private fun FloatingLyricsService.readMediaArtwork(packageName: String): Pair<Bi
     val metadata = controller.metadata ?: return null to null
     val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
         ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        ?: metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
     val uriString = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
         ?: metadata.getString(MediaMetadata.METADATA_KEY_ART_URI)
+        ?: metadata.getString(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI)
     val uri = uriString?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
     return bitmap to uri
 }

@@ -117,6 +117,11 @@ open class FloatingLyricsService : Service() {
             }
         }
     }
+    private val romanizationPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        syncHandler.post {
+            renderer.refresh(preserveTextAnimation = false)
+        }
+    }
     internal val syncHandler = Handler(Looper.getMainLooper())
     internal val lyricsLookupRunner: LyricsLookupRunner by lazy(LazyThreadSafetyMode.NONE) {
         createLyricsLookupRunner()
@@ -288,6 +293,8 @@ open class FloatingLyricsService : Service() {
         registerLyricsChangedReceiver()
         getSharedPreferences("overlay_layout_prefs", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(overlayLayoutPrefsListener)
+        getSharedPreferences("romanization_settings", Context.MODE_PRIVATE)
+            .registerOnSharedPreferenceChangeListener(romanizationPrefsListener)
         application?.registerActivityLifecycleCallbacks(activityLifecycleCallbacks)
         if (Build.VERSION.SDK_INT >= 31) {
             val audioManager = getSystemService(AudioManager::class.java)
@@ -368,6 +375,10 @@ open class FloatingLyricsService : Service() {
         runCatching {
             getSharedPreferences("overlay_layout_prefs", Context.MODE_PRIVATE)
                 .unregisterOnSharedPreferenceChangeListener(overlayLayoutPrefsListener)
+        }
+        runCatching {
+            getSharedPreferences("romanization_settings", Context.MODE_PRIVATE)
+                .unregisterOnSharedPreferenceChangeListener(romanizationPrefsListener)
         }
         manualSearchObservation?.close()
         manualSearchObservation = null

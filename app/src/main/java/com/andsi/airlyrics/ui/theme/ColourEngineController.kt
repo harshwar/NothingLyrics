@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
  * enforcing the 1.5s stale-art guard and off-main-thread extraction.
  */
 internal object ColourEngineController {
-    private const val STALE_ART_GUARD_MS = 1500L
+    private const val STALE_ART_GUARD_MS = 500L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val handler = Handler(Looper.getMainLooper())
@@ -64,14 +64,19 @@ internal object ColourEngineController {
         lastTrackKey = trackKey
 
         if (trackChanged && !artworkChanged) {
-            // Stale-art guard: wait 1.5s for new artwork to arrive before regenerating.
+            // Stale-art guard: wait briefly for new artwork to arrive if none is present yet,
+            // otherwise re-evaluate immediately.
             cancelStaleGuard()
-            val pendingRunnable = Runnable {
-                staleArtRunnable = null
+            if (bitmap == null && uri == null) {
+                val pendingRunnable = Runnable {
+                    staleArtRunnable = null
+                    resolveAndApply(context.applicationContext, null, null, null, config)
+                }
+                staleArtRunnable = pendingRunnable
+                handler.postDelayed(pendingRunnable, STALE_ART_GUARD_MS)
+            } else {
                 resolveAndApply(context.applicationContext, bitmap, uri, artworkKey, config)
             }
-            staleArtRunnable = pendingRunnable
-            handler.postDelayed(pendingRunnable, STALE_ART_GUARD_MS)
             return
         }
 
@@ -104,8 +109,9 @@ internal object ColourEngineController {
                 }
                 else -> null
             }
+            val resolvedKey = resolvedBitmap?.mediaArtworkRefreshKey() ?: artworkKey
             lastBitmap = resolvedBitmap
-            lastArtworkKey = artworkKey
+            lastArtworkKey = resolvedKey
             val duration = ColourEnginePreferences.getTransitionDurationMs(context)
             val theme = withContext(Dispatchers.Default) {
                 AlbumColourEngine.computeTheme(resolvedBitmap, config)
