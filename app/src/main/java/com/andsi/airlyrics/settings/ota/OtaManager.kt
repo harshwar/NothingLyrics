@@ -22,8 +22,10 @@ object OtaDictionaryManager {
     private const val KEY_DICT_URL = "ota_dict_url"
     private const val KEY_DICT_VERSION = "ota_dict_version"
     private const val DICT_FILE = "ota_romanization_overrides.json"
+    const val DEFAULT_DICT_URL = "https://raw.githubusercontent.com/harshwar/NothingLyrics/nothing-lyrics/ota/overrides.json"
 
-    fun getUrl(context: Context): String = prefs(context, PREFS_NAME).getString(KEY_DICT_URL).orEmpty()
+    fun getUrl(context: Context): String =
+        prefs(context, PREFS_NAME).getString(KEY_DICT_URL)?.takeIf { it.isNotBlank() } ?: DEFAULT_DICT_URL
 
     fun setUrl(context: Context, url: String) {
         prefs(context, PREFS_NAME).edit { putString(KEY_DICT_URL, url.trim()) }
@@ -81,6 +83,7 @@ object OtaDictionaryManager {
 object AppUpdateChecker {
     private const val PREFS_NAME = "ota_settings"
     private const val KEY_UPDATE_URL = "ota_app_update_url"
+    const val DEFAULT_UPDATE_URL = "https://raw.githubusercontent.com/harshwar/NothingLyrics/nothing-lyrics/ota/version.json"
 
     data class UpdateInfo(
         val versionCode: Int,
@@ -89,7 +92,8 @@ object AppUpdateChecker {
         val sha256: String
     )
 
-    fun getUrl(context: Context): String = prefs(context, PREFS_NAME).getString(KEY_UPDATE_URL).orEmpty()
+    fun getUrl(context: Context): String =
+        prefs(context, PREFS_NAME).getString(KEY_UPDATE_URL)?.takeIf { it.isNotBlank() } ?: DEFAULT_UPDATE_URL
 
     fun setUrl(context: Context, url: String) {
         prefs(context, PREFS_NAME).edit { putString(KEY_UPDATE_URL, url.trim()) }
