@@ -72,6 +72,11 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
     val wasSameSong = !currentMedia.isEmpty && currentMedia.toSongIdentity().matchesTitleAndArtist(song)
     if (!wasSameSong) {
         playbackClock.reset()
+        showTrackLoadingCard(media, holdMinMs = 2000L)
+        syncHandler.postDelayed({
+            renderer.tick()
+            scheduleNextLyricsSync()
+        }, 2050L)
     }
     currentMedia = media
     playbackClock.update(media.positionMs, media.isPlaying)
@@ -99,7 +104,11 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
         !isAutomaticOnlineLookupSuppressed(media) &&
         com.andsi.airlyrics.settings.store.LyricsSettingsStore.isAutoSearchOnlineEnabled(this)
     if (samePlayback && !retryWithId) {
-        renderer.tick()
+        if (renderer.isTrackIntroHoldActive()) {
+            renderer.tick()
+        } else {
+            renderer.tick()
+        }
         scheduleNextLyricsSync()
         return true
     }

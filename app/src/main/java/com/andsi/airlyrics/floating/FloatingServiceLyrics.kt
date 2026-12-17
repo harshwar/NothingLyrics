@@ -180,15 +180,9 @@ internal fun FloatingLyricsService.applyLyricsResult(
     markLyricsUnavailable(media.playbackLyricsKey())
 }
 
-internal fun FloatingLyricsService.showTrackLoadingCard(media: CurrentMediaInfo) {
+internal fun FloatingLyricsService.showTrackLoadingCard(media: CurrentMediaInfo, holdMinMs: Long = 0L) {
     val song = media.toSongIdentity()
-    BlackScreenLyricsBus.setLoading(
-        loading = true,
-        title = media.title,
-        artist = media.artist,
-        song = song
-    )
-    renderer.showStyled {
+    val cardBuilder: () -> CharSequence = {
         val art = BlackScreenLyricsBus.state.value.albumArt
         val theme = ThemeStateHolder.current()
         val density = resources.displayMetrics.density
@@ -218,6 +212,23 @@ internal fun FloatingLyricsService.showTrackLoadingCard(media: CurrentMediaInfo)
                 )
             }
         }
+    }
+    if (holdMinMs > 0L) {
+        renderer.startTrackIntroHold(
+            durationMs = holdMinMs,
+            title = media.title,
+            artist = media.artist,
+            song = song,
+            cardBuilder = cardBuilder
+        )
+    } else {
+        BlackScreenLyricsBus.setLoading(
+            loading = true,
+            title = media.title,
+            artist = media.artist,
+            song = song
+        )
+        renderer.showStyled(cardBuilder)
     }
 }
 

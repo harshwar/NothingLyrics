@@ -116,6 +116,11 @@ internal class FloatingLyricsRenderer(
     private var lyricsOffsetMs: Long = 0L
     private var currentMessage: (() -> CharSequence)? = null
     private var lastRenderedText: String? = null
+    private var introHoldUntilMs: Long = 0L
+    private var introHoldCard: (() -> CharSequence)? = null
+    private var introTitle: String = ""
+    private var introArtist: String = ""
+    private var introSong: com.andsi.airlyrics.core.model.SongIdentity? = null
 
     private object RecolorableLyrics : NoCopySpan
 
@@ -168,6 +173,8 @@ internal class FloatingLyricsRenderer(
     fun clear() {
         romanizationScope.coroutineContext.cancelChildren()
         wordAnimationTextCache.clear()
+        introHoldUntilMs = 0L
+        introHoldCard = null
         (textViewProvider() as? FloatingLyricsTextView)?.updateSpicyPlayback(null, false)
         setLyricsAccess(null)
         clearTimeline()
@@ -193,6 +200,46 @@ internal class FloatingLyricsRenderer(
         clearTimeline()
         currentMessage = text
         setTextImmediately(text())
+    }
+
+    fun startTrackIntroHold(
+        durationMs: Long = 2000L,
+        title: String,
+        artist: String,
+        song: com.andsi.airlyrics.core.model.SongIdentity,
+        cardBuilder: () -> CharSequence
+    ) {
+        introHoldUntilMs = android.os.SystemClock.uptimeMillis() + durationMs
+        introTitle = title
+        introArtist = artist
+        introSong = song
+        introHoldCard = cardBuilder
+        com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.setLoading(
+            loading = true,
+            title = title,
+            artist = artist,
+            song = song
+        )
+        setTextImmediately(cardBuilder())
+    }
+
+    fun isTrackIntroHoldActive(): Boolean {
+        val card = introHoldCard ?: return false
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now < introHoldUntilMs) return true
+        val pos = getEstimatedPositionMs()
+        val firstTimeMs = when {
+            currentPlainLines.isNotEmpty() -> currentPlainLines.first().timeMs
+            currentWordByWordLines.isNotEmpty() -> currentWordByWordLines.first().startMs
+            else -> 0L
+        }
+        // If the first line is about to start shortly (within 6s of song start), hold until it arrives
+        if (firstTimeMs in (pos + 1L)..6000L && now < introHoldUntilMs + 4000L) {
+            return true
+        }
+        introHoldUntilMs = 0L
+        introHoldCard = null
+        return false
     }
 
     fun setLyricsOffset(offsetMs: Long): Boolean {
@@ -227,13 +274,29 @@ internal class FloatingLyricsRenderer(
 
         rebuildInterludes()
         prewarmRomanization()
-        publishBlackScreenLyrics()
-        if (!renderInterlude(force = true)) setTextImmediately(renderAtCurrentPosition())
+        if (isTrackIntroHoldActive()) {
+            introHoldCard?.let { setTextImmediately(it()) }
+        } else {
+            publishBlackScreenLyrics()
+            if (!renderInterlude(force = true)) setTextImmediately(renderAtCurrentPosition())
+        }
         return ParsedLyricsAvailability.AVAILABLE
     }
 
     fun tick() {
         if (expireIfNeeded()) return
+        if (isTrackIntroHoldActive()) {
+            introHoldCard?.let {
+                setTextImmediately(it())
+                com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.setLoading(
+                    loading = true,
+                    title = introTitle,
+                    artist = introArtist,
+                    song = introSong
+                )
+            }
+            return
+        }
         if (currentPlainLines.isEmpty() && currentWordByWordLines.isEmpty()) return
 
         publishBlackScreenLyrics()
@@ -352,6 +415,10 @@ internal class FloatingLyricsRenderer(
 
     fun refresh(preserveTextAnimation: Boolean = false) {
         if (!preserveTextAnimation) wordAnimationTextCache.clear()
+        if (isTrackIntroHoldActive()) {
+            introHoldCard?.let { setTextImmediately(it(), preserveTextAnimation) }
+            return
+        }
         if (expireIfNeeded() || renderInterlude(force = true)) return
         val text = if (currentPlainLines.isEmpty() && currentWordByWordLines.isEmpty()) {
             currentMessage?.invoke() ?: return
