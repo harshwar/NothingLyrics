@@ -99,6 +99,7 @@ class VisualizerDebugActivity : Activity() {
         val density = resources.displayMetrics.density
         vizView = BlackScreenVisualizerView(this).apply {
             reloadSettings(settings)
+            setAlbumArt(BlackScreenLyricsBus.state.value.albumArt)
         }
 
         statsText = TextView(this).apply {

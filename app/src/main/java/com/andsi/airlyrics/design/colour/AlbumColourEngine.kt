@@ -137,36 +137,37 @@ object AlbumColourEngine {
             return VisualizerPalette.NOTHING
         }
 
-        val ranked = extraction.clusters.sortedByDescending { visualizerVibeScore(it) }
-        val primary = ranked.firstOrNull { it.chroma >= 0.04f } ?: ranked.first()
+        val ranked = extraction.clusters
+            .filter { it.population >= 0.015f }
+            .ifEmpty { extraction.clusters }
+            .sortedByDescending { visualizerVibeScore(it) }
+        val primary = ranked.firstOrNull { it.chroma >= 0.045f } ?: ranked.first()
 
+        // Only pick a secondary/tertiary cluster if it genuinely exists with meaningful area in the art;
+        // otherwise stay within the art's own hue family (analogous +/-24 deg) instead of inventing opposite hues (like blue on warm covers).
         val secondaryCluster = ranked.firstOrNull {
-            it.chroma >= 0.045f && hueDiff(it.hueDeg, primary.hueDeg) >= 28f
+            it.population >= 0.03f && it.chroma >= 0.05f && hueDiff(it.hueDeg, primary.hueDeg) >= 25f
         }
-        val secondaryHue = secondaryCluster?.hueDeg ?: ((primary.hueDeg + 38f) % 360f)
+        val secondaryHue = secondaryCluster?.hueDeg ?: ((primary.hueDeg + 24f) % 360f)
         val secondaryChroma = secondaryCluster?.chroma ?: primary.chroma
 
         val tertiaryCluster = ranked.firstOrNull {
-            it.chroma >= 0.045f &&
-                hueDiff(it.hueDeg, primary.hueDeg) >= 28f &&
-                hueDiff(it.hueDeg, secondaryHue) >= 28f
+            it.population >= 0.025f && it.chroma >= 0.05f &&
+                hueDiff(it.hueDeg, primary.hueDeg) >= 25f &&
+                hueDiff(it.hueDeg, secondaryHue) >= 25f
         }
-        val tertiaryHue = tertiaryCluster?.hueDeg ?: if (secondaryCluster == null) {
-            (primary.hueDeg + 150f) % 360f
-        } else {
-            (secondaryHue + 45f) % 360f
-        }
+        val tertiaryHue = tertiaryCluster?.hueDeg ?: ((primary.hueDeg + 340f) % 360f)
         val tertiaryChroma = tertiaryCluster?.chroma ?: maxOf(primary.chroma, secondaryChroma)
 
         val hotCluster = ranked.firstOrNull {
-            it.chroma >= 0.07f && hueDiff(it.hueDeg, primary.hueDeg) >= 75f
+            it.population >= 0.03f && it.chroma >= 0.07f && hueDiff(it.hueDeg, primary.hueDeg) >= 50f
         }
-        val hotHue = hotCluster?.hueDeg ?: ((primary.hueDeg + 165f) % 360f)
+        val hotHue = hotCluster?.hueDeg ?: primary.hueDeg
 
-        val a = oklchGamutSafe(0.58, maxOf(0.18f, primary.chroma * 1.35f).toDouble(), primary.hueDeg)
-        val b = oklchGamutSafe(0.70, maxOf(0.19f, secondaryChroma * 1.30f).toDouble(), secondaryHue)
-        val c = oklchGamutSafe(0.80, maxOf(0.17f, tertiaryChroma * 1.25f).toDouble(), tertiaryHue)
-        val hot = oklchGamutSafe(0.85, 0.22, hotHue)
+        val a = oklchGamutSafe(0.56, maxOf(0.18f, primary.chroma * 1.35f).toDouble(), primary.hueDeg)
+        val b = oklchGamutSafe(0.68, maxOf(0.18f, secondaryChroma * 1.30f).toDouble(), secondaryHue)
+        val c = oklchGamutSafe(0.79, maxOf(0.17f, tertiaryChroma * 1.25f).toDouble(), tertiaryHue)
+        val hot = oklchGamutSafe(0.88, if (hotCluster != null) 0.22 else 0.16, hotHue)
         val ink = oklchGamutSafe(0.92, 0.07, primary.hueDeg)
 
         return VisualizerPalette(
