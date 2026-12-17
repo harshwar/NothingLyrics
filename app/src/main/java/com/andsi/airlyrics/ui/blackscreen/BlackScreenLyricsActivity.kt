@@ -55,6 +55,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.random.Random
 
 /**
@@ -121,8 +122,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val defaultBrightness = intent.getFloatExtra(EXTRA_BRIGHTNESS_CAP, 0.2f).coerceIn(0.02f, 1.0f)
-        currentBrightness = prefs.getFloat(KEY_BRIGHTNESS, defaultBrightness).coerceIn(0.02f, 1.0f)
+        val defaultBrightness = intent.getFloatExtra(EXTRA_BRIGHTNESS_CAP, 0.2f).coerceIn(MIN_BRIGHTNESS, 1.0f)
+        currentBrightness = prefs.getFloat(KEY_BRIGHTNESS, defaultBrightness).coerceIn(MIN_BRIGHTNESS, 1.0f)
         albumTintEnabled = prefs.getBoolean(KEY_ALBUM_TINT, false)
         applyWindowBrightness(currentBrightness)
 
@@ -150,64 +151,106 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             intent.getStringExtra(EXTRA_CURRENT_LINE).orEmpty().ifBlank { "No active lyrics" }
         )
         currentLineView = TextView(this).apply {
-            text = initialLine
-            setTextColor(baseTextColor)
-            typeface = Typeface.create(NothingTypography.geistSans(this@BlackScreenLyricsActivity), 900, false)
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            maxLines = 8
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.MATCH_PARENT
-            )
-            TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
-                this,
-                28,
-                96,
-                2,
-                TypedValue.COMPLEX_UNIT_SP
-            )
-        }
+    text = initialLine
+    setTextColor(baseTextColor)
+
+    typeface = Typeface.create(
+        NothingTypography.geistSans(this@BlackScreenLyricsActivity),
+        900,
+        false
+    )
+
+    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+    textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+    includeFontPadding = false
+    maxLines = 8
+
+    setPadding(
+        (24 * density).toInt(),
+        (12 * density).toInt(),
+        (24 * density).toInt(),
+        (12 * density).toInt()
+    )
+
+    layoutParams = LinearLayout.LayoutParams(
+        LinearLayout.LayoutParams.MATCH_PARENT,
+        LinearLayout.LayoutParams.MATCH_PARENT
+    )
+
+    TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+        this,
+        28,
+        144,
+        2,
+        TypedValue.COMPLEX_UNIT_SP
+    )
+}
         nextLineView = TextView(this).apply {
             visibility = View.GONE
         }
 
         contentGroup.addView(metaView)
-        val artSizePx = (96 * density).toInt()
+        
+        val artSizePx = (240 * density).toInt()
+
         trackArtView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            layoutParams = LinearLayout.LayoutParams(artSizePx, artSizePx).apply {
-                marginEnd = (20 * density).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                artSizePx,
+                artSizePx
+            ).apply {
+                bottomMargin = (24 * density).toInt()
             }
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, 16f * density)
+                    outline.setRoundRect(
+                        0,
+                        0,
+                        view.width,
+                        view.height,
+                        22f * density
+                    )
                 }
             }
         }
+
         trackTitleView = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 28f
-            typeface = Typeface.create(NothingTypography.geistSans(this@BlackScreenLyricsActivity), 900, false)
+            typeface = Typeface.create(
+                NothingTypography.geistSans(this@BlackScreenLyricsActivity),
+                900,
+                false
+            )
             maxLines = 2
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
         }
+
         trackArtistView = TextView(this).apply {
             setTextColor(0xFF999999.toInt())
             textSize = 18f
             typeface = NothingTypography.geistSans(this@BlackScreenLyricsActivity)
             maxLines = 1
+            gravity = Gravity.CENTER
+            textAlignment = View.TEXT_ALIGNMENT_CENTER
         }
+
         val trackTextCol = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
             addView(trackTitleView)
             addView(trackArtistView)
         }
+
         trackCardView = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
             visibility = View.GONE
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -216,9 +259,11 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             addView(trackArtView)
             addView(trackTextCol)
         }
+
         contentGroup.addView(trackCardView)
         contentGroup.addView(currentLineView)
         contentGroup.addView(nextLineView)
+
 
         brightnessLabel = TextView(this).apply {
             text = "${(currentBrightness * 100).toInt()}%"
@@ -229,13 +274,13 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         }
 
         brightnessSeekBar = SeekBar(this).apply {
-            max = 98
-            progress = ((currentBrightness - 0.02f) / 0.98f * 98f).toInt().coerceIn(0, 98)
+            max = 94
+            progress = ((currentBrightness - MIN_BRIGHTNESS) / (1f - MIN_BRIGHTNESS) * 94f).toInt().coerceIn(0, 94)
             layoutParams = LinearLayout.LayoutParams((160 * density).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (!fromUser) return
-                    val next = (0.02f + (progress / 98f) * 0.98f).coerceIn(0.02f, 1.0f)
+                    val next = (MIN_BRIGHTNESS + (progress / 94f) * (1f - MIN_BRIGHTNESS)).coerceIn(MIN_BRIGHTNESS, 1.0f)
                     updateBrightness(next, save = false)
                     scheduleControlsAutoHide()
                 }
@@ -382,7 +427,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                         when (swipeMode) {
                             1 -> {
                                 val heightSpan = (view.height.coerceAtLeast(300) * 0.65f)
-                                val next = (swipeStartBrightness + (dy / heightSpan)).coerceIn(0.02f, 1.0f)
+                                val next = (swipeStartBrightness + (dy / heightSpan)).coerceIn(MIN_BRIGHTNESS, 1.0f)
                                 updateBrightness(next, save = false)
                                 showHudFeedback("BRIGHTNESS ${(next * 100).toInt()}%")
                             }
@@ -421,6 +466,9 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
     override fun onResume() {
         super.onResume()
+        isPocketCovered = false
+        contentGroup.visibility = View.VISIBLE
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         proximitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         handler.postDelayed(pixelShiftRunnable, 45_000L)
         busJob?.cancel()
@@ -431,7 +479,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                     lastDisplayedLyric = ""
                     currentLineView.visibility = View.GONE
                     trackCardView.visibility = View.VISIBLE
-                    trackTitleView.text = state.title
+                    trackTitleView.text = state.title.uppercase(Locale.getDefault())
                     trackArtistView.text = state.artist
                     trackArtistView.visibility = if (state.artist.isNotBlank()) View.VISIBLE else View.GONE
                     if (state.albumArt != null && !state.albumArt.isRecycled) {
@@ -440,11 +488,19 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                     } else {
                         trackArtView.visibility = View.GONE
                     }
-                } else if (state.currentLine.isNotBlank()) {
+                } else {
                     trackCardView.visibility = View.GONE
+                    val wasGone = currentLineView.visibility != View.VISIBLE
                     currentLineView.visibility = View.VISIBLE
-                    val formatted = formatBlackScreenLyric(state.currentLine)
-                    updateBlackScreenLine(formatted)
+                    if (wasGone) currentLineView.requestLayout()
+                    if (state.currentLine.isNotBlank()) {
+                        val formatted = formatBlackScreenLyric(state.currentLine)
+                        updateBlackScreenLine(formatted)
+                    } else if (currentLineView.text.isNullOrBlank()) {
+                        updateBlackScreenLine(formatBlackScreenLyric("No active lyrics"))
+                    } else {
+                        currentLineView.alpha = 1f
+                    }
                     metaView.visibility = View.GONE
                     nextLineView.visibility = View.GONE
                 }
@@ -560,13 +616,13 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     }
 
     private fun updateBrightness(brightness: Float, save: Boolean) {
-        currentBrightness = brightness.coerceIn(0.02f, 1.0f)
+        currentBrightness = brightness.coerceIn(MIN_BRIGHTNESS, 1.0f)
         applyWindowBrightness(currentBrightness)
         if (::brightnessLabel.isInitialized) {
             brightnessLabel.text = "${(currentBrightness * 100).toInt()}%"
         }
         if (::brightnessSeekBar.isInitialized) {
-            val targetProgress = ((currentBrightness - 0.02f) / 0.98f * 98f).toInt().coerceIn(0, 98)
+            val targetProgress = ((currentBrightness - MIN_BRIGHTNESS) / (1f - MIN_BRIGHTNESS) * 94f).toInt().coerceIn(0, 94)
             if (brightnessSeekBar.progress != targetProgress) {
                 brightnessSeekBar.progress = targetProgress
             }
@@ -630,14 +686,16 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
     private fun formatBlackScreenLyric(raw: String): String {
         val firstLine = raw.lines().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        if (firstLine.isBlank()) return raw
+        if (firstLine.isBlank()) return raw.uppercase(Locale.getDefault())
+        if (firstLine == "•••") return firstLine
         val script = RomanizationEngine.detectScript(firstLine)
-        if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) {
-            return firstLine
+        val resolved = if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) {
+            firstLine
+        } else {
+            val indicStyle = RomanizationSettingsStore.getIndicStyle(this)
+            RomanizationEngine.romanize(firstLine, RomanizationOptions(indicStyle = indicStyle)).text.ifBlank { firstLine }
         }
-        val indicStyle = RomanizationSettingsStore.getIndicStyle(this)
-        val rom = RomanizationEngine.romanize(firstLine, RomanizationOptions(indicStyle = indicStyle)).text
-        return rom.ifBlank { firstLine }
+        return resolved.uppercase(Locale.getDefault())
     }
 
     override fun onPause() {
@@ -667,6 +725,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     companion object {
+        private const val MIN_BRIGHTNESS = 0.06f
         private const val PREFS_NAME = "black_screen_prefs"
         private const val KEY_BRIGHTNESS = "brightness"
         private const val KEY_ALBUM_TINT = "album_tint_enabled"

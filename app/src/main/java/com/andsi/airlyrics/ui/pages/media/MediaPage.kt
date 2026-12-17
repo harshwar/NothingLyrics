@@ -250,6 +250,24 @@ internal fun createMediaPage(
 
 internal fun decodeMediaArtwork(context: Context, uri: Uri, targetSize: Int): Bitmap? {
     return try {
+        val scheme = uri.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https") {
+            val conn = (java.net.URL(uri.toString()).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 4000
+                readTimeout = 4000
+            }
+            val bytes = conn.inputStream.use { it.readBytes() }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sampleSize = 1
+            while (bounds.outWidth / (sampleSize * 2) >= targetSize &&
+                bounds.outHeight / (sampleSize * 2) >= targetSize) {
+                sampleSize *= 2
+            }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         val resolver = context.contentResolver
         val boundsInput = resolver.openInputStream(uri) ?: return null

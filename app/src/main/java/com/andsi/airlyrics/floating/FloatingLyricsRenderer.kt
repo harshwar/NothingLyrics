@@ -266,12 +266,16 @@ internal class FloatingLyricsRenderer(
             val next = currentPlainLines.getOrNull(idx + 1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
             BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
         } else if (isWordByWordActive()) {
-            val wIdx = findCurrentWordByWordIndex(positionMs)
+            val wIdx = findCurrentWordByWordIndex(positionMs) ?: if (currentWordByWordLines.isNotEmpty()) 0 else null
             if (wIdx != null && wIdx in currentWordByWordLines.indices) {
                 val current = applyRomanizationPlain(wordByWordOriginalText(currentWordByWordLines[wIdx]))
                 val next = currentWordByWordLines.getOrNull(wIdx + 1)?.let { applyRomanizationPlain(wordByWordOriginalText(it)) }.orEmpty()
                 BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
             }
+        } else if (currentPlainLines.isNotEmpty()) {
+            val current = applyRomanizationPlain(currentPlainLines[0].text.trim())
+            val next = currentPlainLines.getOrNull(1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
+            BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
         }
     }
 

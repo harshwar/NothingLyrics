@@ -234,6 +234,27 @@ private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMedia
         albumArt = bitmap,
         song = media.toSongIdentity()
     )
+    if (bitmap == null && uri == null && !media.isEmpty) {
+        val expectedKey = "${media.sourcePackage}\u0000${media.title}\u0000${media.artist}"
+        syncHandler.postDelayed({
+            if (!currentMedia.isEmpty) {
+                val nowKey = "${currentMedia.sourcePackage}\u0000${currentMedia.title}\u0000${currentMedia.artist}"
+                if (nowKey == expectedKey) {
+                    val (retryBmp, retryUri) = readMediaArtwork(currentMedia.sourcePackage)
+                    if (retryBmp != null || retryUri != null) {
+                        com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updateArtwork(retryBmp)
+                        ColourEngineController.onMediaUpdated(
+                            context = this,
+                            trackKey = expectedKey,
+                            bitmap = retryBmp,
+                            uri = retryUri,
+                            isDark = ThemeSettingsStore.isDark(this)
+                        )
+                    }
+                }
+            }
+        }, 450L)
+    }
     val trackKey = "${media.sourcePackage}\u0000${media.title}\u0000${media.artist}"
     ColourEngineController.onMediaUpdated(
         context = this,
