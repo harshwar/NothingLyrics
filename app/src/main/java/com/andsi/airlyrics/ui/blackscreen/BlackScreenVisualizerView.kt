@@ -106,7 +106,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     fun reloadSettings(overrideSettings: VisualizerSettings? = null) {
         settings = overrideSettings ?: VisualizerSettingsStore.load(context)
         sharedBuckets.brightnessCap = settings.brightnessCap
-        sharedBuckets.lyricDimmingEnabled = settings.lyricDimming
+        sharedBuckets.lyricDimmingEnabled = false
         dotField.energy = settings.energy
         flow.energy = settings.energy
         terrain.energy = settings.energy

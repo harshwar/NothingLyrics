@@ -13,7 +13,7 @@ data class VisualizerSettings(
     val energy: Float = 0.6f,
     val brightnessCap: Float = 0.5f,
     val fpsCap: Int = 20,
-    val lyricDimming: Boolean = true,
+    val lyricDimming: Boolean = false,
     val audioReactive: Boolean = false,
     val audioDelayMs: Int = 0
 )
@@ -41,7 +41,7 @@ object VisualizerSettingsStore {
             energy = p.getFloat(KEY_ENERGY, 0.6f).coerceIn(0.2f, 1.0f),
             brightnessCap = p.getFloat(KEY_BRIGHTNESS_CAP, 0.5f).coerceIn(0.2f, 0.7f),
             fpsCap = p.getInt(KEY_FPS_CAP, 20).coerceIn(10, 30),
-            lyricDimming = p.getBoolean(KEY_LYRIC_DIMMING, true),
+            lyricDimming = p.getBoolean(KEY_LYRIC_DIMMING, false),
             audioReactive = p.getBoolean(KEY_AUDIO_REACTIVE, false),
             audioDelayMs = p.getInt(KEY_AUDIO_DELAY_MS, 0).coerceIn(-200, 200)
         )
