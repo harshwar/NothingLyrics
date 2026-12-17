@@ -43,6 +43,7 @@ import com.andsi.airlyrics.design.theme.ThemeState
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.design.visualizer.VisualizerColorMode
 import com.andsi.airlyrics.design.visualizer.VisualizerNoise
+import com.andsi.airlyrics.lyrics.pace.AdaptiveMotionBlender
 import com.andsi.airlyrics.lyrics.pace.LyricPaceAnalyzer
 import com.andsi.airlyrics.lyrics.romanization.IndicXlitEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
@@ -610,8 +611,10 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             val density = resources.displayMetrics.density
             val vizSettings = VisualizerSettingsStore.load(this)
             val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
+            val tempo = if (::visualizerView.isInitialized) visualizerView.tempoSnapshot else com.andsi.airlyrics.design.visualizer.AudioTempoSnapshot()
+            val blendedPace = AdaptiveMotionBlender.blendPace(currentPaceFactor, tempo.bpm, tempo.confidence)
             val (durScale, distScale) = LyricPaceAnalyzer.computeMotionScaling(
-                paceFactor = currentPaceFactor,
+                paceFactor = blendedPace,
                 adaptiveEnabled = vizSettings.adaptiveMotionEnabled,
                 strength = vizSettings.adaptiveMotionStrength,
                 reducedMotionActive = reducedMotion
@@ -624,6 +627,12 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             } else {
                 val durationMs = (180L * durScale).toLong().coerceIn(85L, 340L)
                 val slidePx = 6f * density * distScale
+                val curve = when {
+                    !vizSettings.adaptiveMotionEnabled -> DecelerateInterpolator()
+                    blendedPace > 0.65f -> android.view.animation.PathInterpolator(0.15f, 0.85f, 0.25f, 1.0f)
+                    blendedPace < 0.35f -> android.view.animation.PathInterpolator(0.35f, 0.0f, 0.2f, 1.0f)
+                    else -> DecelerateInterpolator()
+                }
                 currentLineView.alpha = 0.75f
                 currentLineView.translationY = slidePx
                 currentLineView.scaleX = 1f
@@ -632,7 +641,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                     .alpha(1f)
                     .translationY(0f)
                     .setDuration(durationMs)
-                    .setInterpolator(DecelerateInterpolator())
+                    .setInterpolator(curve)
                     .withEndAction { currentLineView.alpha = 1f }
                     .start()
             }
@@ -641,8 +650,24 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
     private fun startGapPulse() {
         stopGapPulse()
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            currentLineView.alpha = 0.8f
+            currentLineView.scaleX = 1f
+            currentLineView.scaleY = 1f
+            return
+        }
+        val vizSettings = VisualizerSettingsStore.load(this)
+        val tempo = if (::visualizerView.isInitialized) visualizerView.tempoSnapshot else com.andsi.airlyrics.design.visualizer.AudioTempoSnapshot()
+        val blendedPace = AdaptiveMotionBlender.blendPace(currentPaceFactor, tempo.bpm, tempo.confidence)
+        val periodMs = AdaptiveMotionBlender.computeInterludePulsePeriodMs(
+            blendedPace = blendedPace,
+            bpm = tempo.bpm,
+            confidence = tempo.confidence,
+            adaptiveEnabled = vizSettings.adaptiveMotionEnabled,
+            strength = vizSettings.adaptiveMotionStrength
+        )
         gapPulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1100L
+            duration = periodMs
             repeatMode = ValueAnimator.REVERSE
             repeatCount = ValueAnimator.INFINITE
             interpolator = AccelerateDecelerateInterpolator()

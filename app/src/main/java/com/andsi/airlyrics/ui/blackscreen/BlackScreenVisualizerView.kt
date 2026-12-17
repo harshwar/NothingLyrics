@@ -24,6 +24,7 @@ import com.andsi.airlyrics.design.visualizer.VisualizerBackgroundMode
 import com.andsi.airlyrics.design.visualizer.VisualizerColorMode
 import com.andsi.airlyrics.design.visualizer.VisualizerPalette
 import com.andsi.airlyrics.design.visualizer.VisualizerPattern
+import com.andsi.airlyrics.lyrics.pace.AdaptiveMotionBlender
 import com.andsi.airlyrics.settings.store.VisualizerSettings
 import com.andsi.airlyrics.settings.store.VisualizerSettingsStore
 import kotlinx.coroutines.CoroutineScope
@@ -105,13 +106,28 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
                 if (settings.backgroundMode == VisualizerBackgroundMode.VINYL) {
                     vinyl.update(dt, isPlaying)
                 } else {
-                    val effectiveDt = if (isPlaying) dt else (dt / 3L).coerceAtLeast(1L)
-                    val audio = externalAudioProvider?.invoke()
+                    val baseDt = if (isPlaying) dt else (dt / 3L).coerceAtLeast(1L)
+                    val tempo = audioEngine.tempoSnapshot
+                    val lyricPace = BlackScreenLyricsBus.state.value.paceFactor
+                    val blendedPace = AdaptiveMotionBlender.blendPace(lyricPace, tempo.bpm, tempo.confidence)
+                    val speedScale = AdaptiveMotionBlender.computeVisualizerSpeedScale(
+                        blendedPace = blendedPace,
+                        adaptiveEnabled = settings.adaptiveMotionEnabled,
+                        strength = settings.adaptiveMotionStrength,
+                        reducedMotionActive = !android.animation.ValueAnimator.areAnimatorsEnabled()
+                    )
+                    val effectiveDt = (baseDt * speedScale).toLong().coerceAtLeast(1L)
+                    val rawAudio = externalAudioProvider?.invoke()
                         ?: if (settings.audioReactive && isPlaying) {
                             audioEngine.sample(effectiveDt, settings.energy, settings.audioDelayMs)
                         } else {
                             simulatedAudio.step(effectiveDt, settings.energy)
                         }
+                    val audio = if (tempo.confidence >= AdaptiveMotionBlender.HIGH_PHASE_CONFIDENCE) {
+                        rawAudio.copy(beatPhase = tempo.beatPhase, beatPhaseConfidence = tempo.confidence)
+                    } else {
+                        rawAudio
+                    }
                     activeVisualizer().update(effectiveDt, audio)
                 }
                 invalidate()

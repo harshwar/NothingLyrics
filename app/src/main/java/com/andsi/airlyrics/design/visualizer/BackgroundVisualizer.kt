@@ -102,7 +102,9 @@ data class AudioFeatures(
     val treble: Float = 0f,
     val beat: Boolean = false,
     val beatStrength: Float = 0f,
-    val spectrum: FloatArray = EMPTY_SPECTRUM
+    val spectrum: FloatArray = EMPTY_SPECTRUM,
+    val beatPhase: Float = 0f,
+    val beatPhaseConfidence: Float = 0f
 ) {
     companion object {
         val EMPTY_SPECTRUM = FloatArray(32)

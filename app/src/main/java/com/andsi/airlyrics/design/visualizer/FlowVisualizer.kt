@@ -64,7 +64,10 @@ internal class FlowVisualizer(
         val dtSec = dtMs.coerceIn(0L, 100L) / 1000f
         val dtScale = dtSec * 20f
         timeSec += dtSec
-        bass = audio.bass
+        val phasePulse = if (audio.beatPhaseConfidence >= 0.75f) {
+            kotlin.math.max(0f, kotlin.math.cos(audio.beatPhase * 2f * kotlin.math.PI.toFloat())) * 0.14f
+        } else 0f
+        bass = (audio.bass + phasePulse).coerceIn(0f, 1f)
         mid = audio.mid
         treble = audio.treble
 

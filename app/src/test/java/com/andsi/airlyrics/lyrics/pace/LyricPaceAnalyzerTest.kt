@@ -110,4 +110,19 @@ class LyricPaceAnalyzerTest {
         assertEquals(1.4f, slowDur, 0.001f)
         assertTrue(slowDist in 0.5f..1.4f)
     }
+
+    @Test
+    fun adaptiveMotionBlenderFollowsStage3Rules() {
+        // Confidence < 0.6 ignores audio BPM
+        assertEquals(0.25f, AdaptiveMotionBlender.blendPace(0.25f, 180f, 0.59f), 0.001f)
+        // Confidence >= 0.6 blends 70% lyric + 30% audio
+        assertEquals(0.7f * 0.2f + 0.3f * 1.0f, AdaptiveMotionBlender.blendPace(0.2f, 180f, 0.8f), 0.001f)
+
+        // Pulse period locks to 60000/BPM halved/doubled into [500, 1400] ms
+        assertEquals(500L, AdaptiveMotionBlender.computeInterludePulsePeriodMs(0.5f, 120f, 0.9f, true, 1f))
+        assertEquals(667L, AdaptiveMotionBlender.computeInterludePulsePeriodMs(0.5f, 180f, 0.9f, true, 1f))
+        // Visualizer speed scale in [0.7, 1.4]
+        assertEquals(0.7f, AdaptiveMotionBlender.computeVisualizerSpeedScale(0f, true, 1f, false), 0.001f)
+        assertEquals(1.4f, AdaptiveMotionBlender.computeVisualizerSpeedScale(1f, true, 1f, false), 0.001f)
+    }
 }
