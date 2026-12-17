@@ -408,13 +408,13 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
             updateBtn.alpha = 0.65f
             updateBtn.text = "CHECKING..."
             com.andsi.airlyrics.core.logging.AppLogStore.log("OTA", "Check Update pressed (current v${BuildConfig.VERSION_NAME})")
+            val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
             Thread {
                 val check = AppUpdateChecker.checkForUpdate(host)
-                root.post {
+                mainHandler.post {
                     updateInFlight = false
                     updateBtn.isEnabled = true
                     updateBtn.alpha = 1f
-                    if (!root.isAttachedToWindow) return@post
                     val info = check.getOrNull()
                     if (check.isFailure) {
                         val msg = check.exceptionOrNull()?.message ?: "Unknown error"

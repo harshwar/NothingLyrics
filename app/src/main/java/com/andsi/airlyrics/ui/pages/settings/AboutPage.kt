@@ -216,7 +216,12 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0.4
+private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0.5
+• Fixed missed beats between 20 Hz capture/render loops (pendingBeat latch, raw bass flux, faster AGC).
+• Musical shake tiers: light & tight on steady grooves, progressive on build-ups, impactful up to 9dp on drops.
+• Made Check Update main-thread handler resilient when view detaches mid-check.
+
+v2.0.4
 • Upgraded Flow & Dot Terrain visualizers (higher density, starfield sky, 3D depth, and fixed edge-sticking).
 • Added dynamic kick/bass screen & lyric shake (up to 9dp on heavy drops), beat scale punch, vocal glow, and breakdown contrast.
 

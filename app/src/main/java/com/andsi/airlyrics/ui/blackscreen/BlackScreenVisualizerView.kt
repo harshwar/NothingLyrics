@@ -96,6 +96,8 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     private var punchImpulse = 0f
     private var breakdownDim = 1f
     private var prevBass = 0f
+    private var prevBeatPhase = 0f
+    private var prevEnergyRatio = 1f
 
     private val frameRunnable = object : Runnable {
         override fun run() {
@@ -150,15 +152,40 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
 
                     val reducedMotion = !android.animation.ValueAnimator.areAnimatorsEnabled()
                     if (isPlaying && settings.adaptiveMotionEnabled && !reducedMotion) {
-                        val bassSpike = (rawAudio.bass - prevBass) > 0.14f && rawAudio.bass > 0.62f
-                        if (rawAudio.beat || bassSpike) {
-                            val hit = (1.5f + rawAudio.beatStrength * 4.0f + rawAudio.bass * 3.0f +
-                                if (tempo.isDrop) 2.2f else 0f).coerceAtMost(9.0f) * settings.adaptiveMotionStrength
+                        val downbeatWrapped = tempo.confidence >= AdaptiveMotionBlender.HIGH_PHASE_CONFIDENCE &&
+                            prevBeatPhase > 0.7f && tempo.beatPhase < 0.3f
+                        prevBeatPhase = tempo.beatPhase
+                        val bassSpike = (rawAudio.bass - prevBass) > 0.14f && rawAudio.bass > 0.60f
+                        val risingHype = tempo.energyRatio in 1.15f..1.40f || (tempo.energyRatio - prevEnergyRatio) > 0.08f
+                        prevEnergyRatio = tempo.energyRatio
+
+                        if (rawAudio.beat || bassSpike || downbeatWrapped) {
+                            val isSteadyGroove = tempo.confidence >= AdaptiveMotionBlender.HIGH_PHASE_CONFIDENCE &&
+                                tempo.energyRatio in 0.80f..1.20f && !tempo.isDrop && rawAudio.beatStrength < 0.78f
+                            val rawHit = when {
+                                tempo.isDrop || rawAudio.beatStrength >= 0.78f -> {
+                                    // Heavy drop or surprise slam: impactful 6.5..9.0dp
+                                    (6.5f + rawAudio.beatStrength * 2.5f).coerceAtMost(9.0f)
+                                }
+                                risingHype -> {
+                                    // Build-up / hyping up: progressive 3.5..5.5dp
+                                    (3.5f + rawAudio.bass * 2.0f).coerceAtMost(5.5f)
+                                }
+                                isSteadyGroove -> {
+                                    // Steady rhythmic groove: lighter, crisp 1.2..2.8dp
+                                    (1.2f + rawAudio.bass * 1.6f).coerceAtMost(2.8f)
+                                }
+                                else -> {
+                                    (1.8f + rawAudio.beatStrength * 3.0f).coerceAtMost(5.0f)
+                                }
+                            }
+                            val hit = rawHit * settings.adaptiveMotionStrength
                             if (hit > shakeImpulse) {
                                 shakeImpulse = hit
                                 shakeAngle += 2.39996f
                             }
-                            val punch = (0.012f + rawAudio.bass * 0.024f).coerceAtMost(0.036f) * settings.adaptiveMotionStrength
+                            val rawPunch = if (isSteadyGroove) 0.012f else (0.016f + rawAudio.bass * 0.020f).coerceAtMost(0.036f)
+                            val punch = rawPunch * settings.adaptiveMotionStrength
                             if (punch > punchImpulse) punchImpulse = punch
                         }
                         prevBass = rawAudio.bass

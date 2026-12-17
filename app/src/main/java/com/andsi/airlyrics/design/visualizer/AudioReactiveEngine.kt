@@ -87,6 +87,8 @@ internal class AudioReactiveEngine(private val context: Context) {
     private var ringHead = 0
     private val lock = Any()
     private val lifecycleLock = Any()
+    private var pendingBeat = false
+    private var pendingBeatStrength = 0f
     private val outputSpectrum = FloatArray(32)
     private val rawBands = FloatArray(32)
 
@@ -209,24 +211,32 @@ internal class AudioReactiveEngine(private val context: Context) {
                     val v = latest.spectrum[i] + (latest.spectrum[i] - prev.spectrum[i]) * leadFrac
                     outputSpectrum[i] = v.coerceIn(0f, 1f)
                 }
+                val latchedBeat = pendingBeat
+                val latchedStrength = pendingBeatStrength
+                pendingBeat = false
+                pendingBeatStrength = 0f
                 return AudioFeatures(
                     level = (latest.level + (latest.level - prev.level) * leadFrac).coerceIn(0f, 1f),
                     bass = (latest.bass + (latest.bass - prev.bass) * leadFrac).coerceIn(0f, 1f),
                     mid = (latest.mid + (latest.mid - prev.mid) * leadFrac).coerceIn(0f, 1f),
                     treble = (latest.treble + (latest.treble - prev.treble) * leadFrac).coerceIn(0f, 1f),
-                    beat = latest.beat,
-                    beatStrength = latest.beatStrength,
+                    beat = latest.beat || latchedBeat,
+                    beatStrength = maxOf(latest.beatStrength, latchedStrength),
                     spectrum = outputSpectrum
                 )
             }
+            val latchedBeat = pendingBeat
+            val latchedStrength = pendingBeatStrength
+            pendingBeat = false
+            pendingBeatStrength = 0f
             System.arraycopy(best.spectrum, 0, outputSpectrum, 0, 32)
             return AudioFeatures(
                 level = best.level,
                 bass = best.bass,
                 mid = best.mid,
                 treble = best.treble,
-                beat = best.beat,
-                beatStrength = best.beatStrength,
+                beat = best.beat || latchedBeat,
+                beatStrength = maxOf(best.beatStrength, latchedStrength),
                 spectrum = outputSpectrum
             )
         }
@@ -278,23 +288,28 @@ internal class AudioReactiveEngine(private val context: Context) {
                 if (mag > framePeak) framePeak = mag
             }
 
-            // 3s decaying AGC
-            agcPeak = max(framePeak, agcPeak * 0.992f).coerceAtLeast(8f)
+            // Faster decaying AGC so drops don't compress quiet verses
+            agcPeak = max(framePeak, agcPeak * 0.975f).coerceAtLeast(8f)
 
+            var rawBassSum = 0f
             var bassSum = 0f
             var midSum = 0f
             var trebleSum = 0f
             for (b in 0 until 32) {
                 val norm = (rawBands[b] / agcPeak).coerceIn(0f, 1f)
-                val coeff = if (norm > smoothedBands[b]) 0.5f else 0.12f
+                val coeff = if (norm > smoothedBands[b]) 0.82f else 0.16f
                 smoothedBands[b] += (norm - smoothedBands[b]) * coeff
                 when {
-                    b < 10 -> bassSum += smoothedBands[b]   // ~20-150 Hz
+                    b < 10 -> {
+                        rawBassSum += norm
+                        bassSum += smoothedBands[b]   // ~20-150 Hz
+                    }
                     b < 24 -> midSum += smoothedBands[b]    // ~150Hz-2kHz
                     else -> trebleSum += smoothedBands[b]   // ~2-8kHz
                 }
             }
 
+            val rawBass = (rawBassSum / 10f).coerceIn(0f, 1f)
             val bass = (bassSum / 10f).coerceIn(0f, 1f)
             val mid = (midSum / 14f).coerceIn(0f, 1f)
             val treble = (trebleSum / 8f).coerceIn(0f, 1f)
@@ -303,9 +318,9 @@ internal class AudioReactiveEngine(private val context: Context) {
                 lastNonZeroMs = now
             }
 
-            // Spectral flux beat detection in bass band
-            val flux = max(0f, bass - prevBassEnergy)
-            prevBassEnergy = bass
+            // Un-smeared raw bass flux beat detection
+            val flux = max(0f, rawBass - prevBassEnergy)
+            prevBassEnergy = rawBass
             fluxWindow[fluxHead] = flux
             fluxHead = (fluxHead + 1) % fluxWindow.size
             if (fluxCount < fluxWindow.size) fluxCount++
@@ -319,9 +334,14 @@ internal class AudioReactiveEngine(private val context: Context) {
                 varSum += d * d
             }
             val stdDev = sqrt(varSum / fluxCount.coerceAtLeast(1))
-            val threshold = mean + 1.5f * stdDev
-            val isBeat = flux > threshold && flux > 0.03f && (now - lastBeatMs) >= 250L
-            if (isBeat) lastBeatMs = now
+            val threshold = mean + 1.35f * stdDev
+            val isBeat = flux > threshold && flux > 0.025f && (now - lastBeatMs) >= 160L
+            val beatStr = if (isBeat) (flux * 3.5f).coerceIn(0.3f, 1f) else 0f
+            if (isBeat) {
+                lastBeatMs = now
+                pendingBeat = true
+                if (beatStr > pendingBeatStrength) pendingBeatStrength = beatStr
+            }
 
             var lowBand = 0f
             var midBand = 0f
