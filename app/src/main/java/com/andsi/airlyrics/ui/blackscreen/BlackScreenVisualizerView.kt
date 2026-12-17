@@ -116,12 +116,21 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
                         strength = settings.adaptiveMotionStrength,
                         reducedMotionActive = !android.animation.ValueAnimator.areAnimatorsEnabled()
                     )
-                    val effectiveDt = (baseDt * speedScale).toLong().coerceAtLeast(1L)
+                    val dynScale = if (settings.audioReactive && settings.adaptiveMotionEnabled &&
+                        audioEngine.status == AudioReactiveEngine.SourceStatus.LIVE
+                    ) {
+                        1f + (tempo.dynamicEnergyScale - 1f) * settings.adaptiveMotionStrength
+                    } else 1f
+                    val dynamicEnergy = (settings.energy * dynScale).coerceIn(0.2f, 1.0f)
+                    dotField.energy = dynamicEnergy
+                    flow.energy = dynamicEnergy
+                    terrain.energy = dynamicEnergy
+                    val effectiveDt = (baseDt * speedScale * dynScale.coerceIn(0.75f, 1.35f)).toLong().coerceAtLeast(1L)
                     val rawAudio = externalAudioProvider?.invoke()
                         ?: if (settings.audioReactive && isPlaying) {
-                            audioEngine.sample(effectiveDt, settings.energy, settings.audioDelayMs)
+                            audioEngine.sample(effectiveDt, dynamicEnergy, settings.audioDelayMs)
                         } else {
-                            simulatedAudio.step(effectiveDt, settings.energy)
+                            simulatedAudio.step(effectiveDt, dynamicEnergy)
                         }
                     val audio = if (tempo.confidence >= AdaptiveMotionBlender.HIGH_PHASE_CONFIDENCE) {
                         rawAudio.copy(beatPhase = tempo.beatPhase, beatPhaseConfidence = tempo.confidence)

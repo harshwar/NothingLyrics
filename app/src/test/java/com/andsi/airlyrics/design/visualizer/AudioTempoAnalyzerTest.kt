@@ -65,4 +65,30 @@ class AudioTempoAnalyzerTest {
         val errPct = abs(snap.bpm - target) / target * 100f
         assertTrue("Quiet+noisy $target BPM -> got ${snap.bpm} (err=${errPct}%)", errPct <= 4.0f)
     }
+
+    @Test
+    fun dropAndBreakdownDetectionTriggersAt14And06() {
+        val analyzer = AudioTempoAnalyzer()
+        var ts = 0L
+        // 8s steady mid-energy baseline
+        repeat(400) {
+            analyzer.processBands(0.25f, 0.25f, 0.15f, ts)
+            ts += 20L
+        }
+        // 1s sudden loud drop -> ratio > 1.4
+        var dropSnap = AudioTempoSnapshot()
+        repeat(50) {
+            dropSnap = analyzer.processBands(0.95f, 0.90f, 0.70f, ts)
+            ts += 20L
+        }
+        assertTrue("Expected drop ratio > 1.4, got ${dropSnap.energyRatio}", dropSnap.isDrop && dropSnap.energyRatio > 1.4f)
+
+        // 2s quiet breakdown -> ratio < 0.6
+        var brkSnap = AudioTempoSnapshot()
+        repeat(100) {
+            brkSnap = analyzer.processBands(0.02f, 0.02f, 0.01f, ts)
+            ts += 20L
+        }
+        assertTrue("Expected breakdown ratio < 0.6, got ${brkSnap.energyRatio}", brkSnap.isBreakdown && brkSnap.energyRatio < 0.6f)
+    }
 }

@@ -15,7 +15,11 @@ data class AudioTempoSnapshot(
     val beatPhase: Float = 0f,
     val percussiveness: Float = 0f,
     val onsetStrength: Float = 0f,
-    val locked: Boolean = false
+    val locked: Boolean = false,
+    val energyRatio: Float = 1f,
+    val isDrop: Boolean = false,
+    val isBreakdown: Boolean = false,
+    val dynamicEnergyScale: Float = 1f
 )
 
 /**
@@ -43,6 +47,8 @@ class AudioTempoAnalyzer(
         const val CONFIDENCE_THRESHOLD = 0.6f
         const val HYSTERESIS_REL_DIFF = 0.04f
         const val HYSTERESIS_HOLD_MS = 3000L
+        const val DROP_RATIO_THRESHOLD = 1.4f
+        const val BREAKDOWN_RATIO_THRESHOLD = 0.6f
 
         /**
          * Pure Kotlin radix-2 Cooley-Tukey FFT magnitude spectrum for PCM sample frames.
@@ -147,6 +153,11 @@ class AudioTempoAnalyzer(
     private var lastPhaseTimeMs = -1L
     private var lastOnsetStrength = 0f
     private var percussiveness = 0f
+    private var shortEnergyEma = 0f
+    private var longEnergyEma = 0f
+    private var lastEnergyTimeMs = -1L
+    private var energyRatio = 1f
+    private var dynamicEnergyScale = 1f
 
     private val acfWork = FloatArray(60)
     private val lagScores = FloatArray(60)
@@ -171,6 +182,11 @@ class AudioTempoAnalyzer(
         lastPhaseTimeMs = -1L
         lastOnsetStrength = 0f
         percussiveness = 0f
+        shortEnergyEma = 0f
+        longEnergyEma = 0f
+        lastEnergyTimeMs = -1L
+        energyRatio = 1f
+        dynamicEnergyScale = 1f
     }
 
     /**
@@ -195,6 +211,34 @@ class AudioTempoAnalyzer(
         prevLogMid = logMid
         prevLogHigh = logHigh
         lastOnsetStrength = osf
+
+        // Stage 4: 0.5s vs 8.0s linear energy ratio for drop (>1.4) and breakdown (<0.6) detection
+        val instantEnergy = 0.50f * max(0f, lowEnergy) + 0.30f * max(0f, midEnergy) + 0.20f * max(0f, highEnergy)
+        if (lastEnergyTimeMs < 0L) {
+            lastEnergyTimeMs = timestampMs
+            shortEnergyEma = instantEnergy
+            longEnergyEma = instantEnergy
+            energyRatio = 1f
+            dynamicEnergyScale = 1f
+        } else {
+            val dtSec = ((timestampMs - lastEnergyTimeMs).coerceIn(1L, 500L)) / 1000f
+            lastEnergyTimeMs = timestampMs
+            val alphaShort = 1f - exp(-dtSec / 0.5f)
+            val alphaLong = 1f - exp(-dtSec / 8.0f)
+            shortEnergyEma += (instantEnergy - shortEnergyEma) * alphaShort
+            longEnergyEma += (instantEnergy - longEnergyEma) * alphaLong
+            energyRatio = if (longEnergyEma > 0.02f) {
+                (shortEnergyEma / longEnergyEma).coerceIn(0.25f, 3.0f)
+            } else 1f
+            val targetScale = when {
+                energyRatio > DROP_RATIO_THRESHOLD -> 1.40f
+                energyRatio < BREAKDOWN_RATIO_THRESHOLD -> 0.65f
+                else -> (0.65f + ((energyRatio - BREAKDOWN_RATIO_THRESHOLD) /
+                    (DROP_RATIO_THRESHOLD - BREAKDOWN_RATIO_THRESHOLD)) * 0.75f).coerceIn(0.65f, 1.40f)
+            }
+            val scaleAlpha = 1f - exp(-dtSec / 0.35f)
+            dynamicEnergyScale += (targetScale - dynamicEnergyScale) * scaleAlpha
+        }
 
         // Advance uniform 50 Hz (20 ms) grid accurately at any input frame rate
         if (lastGridTimeMs < 0L) {
@@ -254,7 +298,11 @@ class AudioTempoAnalyzer(
             beatPhase = beatPhase,
             percussiveness = percussiveness,
             onsetStrength = lastOnsetStrength,
-            locked = lockedBpm > 0f && confidence >= CONFIDENCE_THRESHOLD
+            locked = lockedBpm > 0f && confidence >= CONFIDENCE_THRESHOLD,
+            energyRatio = energyRatio,
+            isDrop = energyRatio > DROP_RATIO_THRESHOLD,
+            isBreakdown = energyRatio < BREAKDOWN_RATIO_THRESHOLD,
+            dynamicEnergyScale = dynamicEnergyScale
         )
     }
 

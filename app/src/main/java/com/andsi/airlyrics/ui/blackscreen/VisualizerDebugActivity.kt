@@ -49,17 +49,22 @@ class VisualizerDebugActivity : Activity() {
             if (::vizView.isInitialized && ::statsText.isInitialized) {
                 val busState = BlackScreenLyricsBus.state.value
                 val tempo = vizView.tempoSnapshot
+                val dynTag = when {
+                    tempo.isDrop -> "DROP"
+                    tempo.isBreakdown -> "BRK"
+                    else -> "NORM"
+                }
                 statsText.text = String.format(
                     java.util.Locale.US,
-                    "%.2fms | %dFPS | %s | pace=%.2f | bpm=%.1f(%.2f) ph=%.2f tap=%.1f",
+                    "%.2fms | %dFPS | %s | pace=%.2f | bpm=%.1f(%.2f) %s(%.2f)",
                     vizView.lastDrawTimeMs,
                     settings.fpsCap,
                     vizView.audioStatusLabel,
                     busState.paceFactor,
                     tempo.bpm,
                     tempo.confidence,
-                    tempo.beatPhase,
-                    tapBpm
+                    dynTag,
+                    tempo.energyRatio
                 )
                 val now = android.os.SystemClock.uptimeMillis()
                 if (now - lastPaceLogMs >= 1000L) {
@@ -68,8 +73,9 @@ class VisualizerDebugActivity : Activity() {
                         "NothingPace",
                         String.format(
                             java.util.Locale.US,
-                            "paceFactor=%.3f bpm=%.1f conf=%.2f phase=%.2f tapBpm=%.1f",
-                            busState.paceFactor, tempo.bpm, tempo.confidence, tempo.beatPhase, tapBpm
+                            "paceFactor=%.3f bpm=%.1f conf=%.2f phase=%.2f tapBpm=%.1f dyn=%s(%.2f,scale=%.2f)",
+                            busState.paceFactor, tempo.bpm, tempo.confidence, tempo.beatPhase, tapBpm,
+                            dynTag, tempo.energyRatio, tempo.dynamicEnergyScale
                         )
                     )
                 }
