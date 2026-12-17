@@ -41,18 +41,25 @@ class VisualizerDebugActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var settings = VisualizerSettings()
     private var lastPaceLogMs = 0L
+    private val tapTimestamps = ArrayDeque<Long>(8)
+    private var tapBpm = 0f
 
     private val statsRunnable = object : Runnable {
         override fun run() {
             if (::vizView.isInitialized && ::statsText.isInitialized) {
                 val busState = BlackScreenLyricsBus.state.value
+                val tempo = vizView.tempoSnapshot
                 statsText.text = String.format(
                     java.util.Locale.US,
-                    "%.2fms | %dFPS | %s | pace=%.2f",
+                    "%.2fms | %dFPS | %s | pace=%.2f | bpm=%.1f(%.2f) ph=%.2f tap=%.1f",
                     vizView.lastDrawTimeMs,
                     settings.fpsCap,
                     vizView.audioStatusLabel,
-                    busState.paceFactor
+                    busState.paceFactor,
+                    tempo.bpm,
+                    tempo.confidence,
+                    tempo.beatPhase,
+                    tapBpm
                 )
                 val now = android.os.SystemClock.uptimeMillis()
                 if (now - lastPaceLogMs >= 1000L) {
@@ -62,7 +69,7 @@ class VisualizerDebugActivity : Activity() {
                         String.format(
                             java.util.Locale.US,
                             "paceFactor=%.3f bpm=%.1f conf=%.2f phase=%.2f tapBpm=%.1f",
-                            busState.paceFactor, 0f, 0f, 0f, 0f
+                            busState.paceFactor, tempo.bpm, tempo.confidence, tempo.beatPhase, tapBpm
                         )
                     )
                 }
@@ -191,6 +198,25 @@ class VisualizerDebugActivity : Activity() {
             vizView.reloadSettings(settings)
         }
         topRow.addView(audioChip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginEnd = (6 * density).toInt() })
+
+        val tapChip = makeChip("TAP", false) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (tapTimestamps.isNotEmpty() && now - tapTimestamps.last() > 2500L) {
+                tapTimestamps.clear()
+            }
+            if (tapTimestamps.size >= 8) tapTimestamps.removeFirst()
+            tapTimestamps.addLast(now)
+            if (tapTimestamps.size >= 2) {
+                val avgIntervalMs = (tapTimestamps.last() - tapTimestamps.first()).toFloat() / (tapTimestamps.size - 1)
+                if (avgIntervalMs > 250f) {
+                    tapBpm = (60_000f / avgIntervalMs).coerceIn(40f, 220f)
+                }
+            }
+        }
+        topRow.addView(tapChip, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginEnd = (6 * density).toInt() })

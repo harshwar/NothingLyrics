@@ -81,6 +81,13 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     val audioStatusLabel: String
         get() = if (!settings.audioReactive) "SIMULATED" else audioEngine.status.label
 
+    val tempoSnapshot: com.andsi.airlyrics.design.visualizer.AudioTempoSnapshot
+        get() = audioEngine.tempoSnapshot
+
+    fun setTrackKey(trackKey: String?) {
+        audioEngine.setTrackKey(trackKey)
+    }
+
     var externalAudioProvider: (() -> AudioFeatures?)? = null
 
     private val frameRunnable = object : Runnable {

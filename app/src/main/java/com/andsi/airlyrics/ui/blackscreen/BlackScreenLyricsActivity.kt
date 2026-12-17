@@ -535,18 +535,20 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 val nowUptime = android.os.SystemClock.uptimeMillis()
                 if (nowUptime - lastPaceLogMs >= 1000L) {
                     lastPaceLogMs = nowUptime
+                    val tempo = if (::visualizerView.isInitialized) visualizerView.tempoSnapshot else com.andsi.airlyrics.design.visualizer.AudioTempoSnapshot()
                     android.util.Log.d(
                         "NothingPace",
                         String.format(
                             Locale.US,
                             "paceFactor=%.3f bpm=%.1f conf=%.2f phase=%.2f tapBpm=%.1f",
-                            currentPaceFactor, 0f, 0f, 0f, 0f
+                            currentPaceFactor, tempo.bpm, tempo.confidence, tempo.beatPhase, 0f
                         )
                     )
                 }
                 if (::visualizerView.isInitialized) {
                     state.song?.let { s ->
                         visualizerView.setTrackSeed(VisualizerNoise.trackSeed(s.title, s.artist, s.album, s.durationMs))
+                        visualizerView.setTrackKey("${s.title.trim().lowercase()}|${s.artist.trim().lowercase()}|${s.durationMs}")
                     }
                     visualizerView.setAlbumArt(state.albumArt)
                     visualizerView.setPlaybackPlaying(state.isPlaying)

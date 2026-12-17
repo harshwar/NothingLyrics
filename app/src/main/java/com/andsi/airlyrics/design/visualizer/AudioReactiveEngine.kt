@@ -36,6 +36,30 @@ internal class AudioReactiveEngine(private val context: Context) {
     var status: SourceStatus = SourceStatus.OFF
         private set
 
+    @Volatile
+    var tempoSnapshot: AudioTempoSnapshot = AudioTempoSnapshot()
+        private set
+
+    @Volatile
+    var measuredCaptureRateMhz: Int = 0
+        private set
+
+    @Volatile
+    var measuredCaptureSize: Int = 0
+        private set
+
+    @Volatile
+    var measuredFrameIntervalMs: Float = 0f
+        private set
+
+    private val tempoAnalyzer = AudioTempoAnalyzer()
+    private val bpmPrefs by lazy {
+        context.applicationContext.getSharedPreferences("track_bpm_cache", Context.MODE_PRIVATE)
+    }
+    private var currentTrackKey: String? = null
+    private var lastFftCallbackMs: Long = 0L
+    private var lastProbeLogMs: Long = 0L
+
     // 32 log-spaced bands & AGC state
     private val smoothedBands = FloatArray(32)
     private var agcPeak = 12f
@@ -70,6 +94,16 @@ internal class AudioReactiveEngine(private val context: Context) {
         Manifest.permission.RECORD_AUDIO
     ) == PackageManager.PERMISSION_GRANTED
 
+    fun setTrackKey(trackKey: String?) {
+        if (currentTrackKey == trackKey) return
+        currentTrackKey = trackKey
+        val cached = if (!trackKey.isNullOrBlank()) bpmPrefs.getFloat(trackKey, 0f) else 0f
+        synchronized(lock) {
+            tempoAnalyzer.reset(cached)
+            tempoSnapshot = tempoAnalyzer.currentSnapshot()
+        }
+    }
+
     fun start(sessionId: Int = 0) {
         if (running) return
         if (!hasPermission()) {
@@ -81,7 +115,14 @@ internal class AudioReactiveEngine(private val context: Context) {
             val range = Visualizer.getCaptureSizeRange()
             val targetSize = 1024.coerceIn(range[0], range[1])
             v.captureSize = targetSize
-            val rate = (Visualizer.getMaxCaptureRate() / 2).coerceAtLeast(1000)
+            val rate = Visualizer.getMaxCaptureRate().coerceAtLeast(1000)
+            measuredCaptureRateMhz = rate
+            measuredCaptureSize = targetSize
+            lastFftCallbackMs = 0L
+            android.util.Log.d(
+                "NothingAudioProbe",
+                "Visualizer.start captureSize=$targetSize maxRateMhz=$rate (${rate / 1000f}Hz)"
+            )
             v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
                 override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) = Unit
                 override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
@@ -137,6 +178,27 @@ internal class AudioReactiveEngine(private val context: Context) {
         status = SourceStatus.LIVE
         val clampedDelay = delayMs.coerceIn(-200, 200)
         val targetTs = now - clampedDelay.coerceAtLeast(0)
+        var lowBand = 0f
+        var midBand = 0f
+        var highBand = 0f
+        for (b in 0 until 32) {
+            val v = rawBands[b] / agcPeak
+            when {
+                b <= 8 -> lowBand += v    // ~20-120 Hz
+                b in 13..24 -> midBand += v // ~250-2500 Hz
+                b >= 28 -> highBand += v  // ~4-8 kHz
+            }
+        }
+        val snap = tempoAnalyzer.processBands(lowBand / 9f, midBand / 12f, highBand / 4f, now)
+        tempoSnapshot = snap
+        val key = currentTrackKey
+        if (snap.locked && !key.isNullOrBlank() && snap.confidence >= AudioTempoAnalyzer.CONFIDENCE_THRESHOLD) {
+            val prevCached = bpmPrefs.getFloat(key, 0f)
+            if (kotlin.math.abs(prevCached - snap.bpm) > 0.5f) {
+                bpmPrefs.edit().putFloat(key, snap.bpm).apply()
+            }
+        }
+
         synchronized(lock) {
             val latest = ring[(ringHead - 1 + ringSize) % ringSize]
             val prev = ring[(ringHead - 2 + ringSize) % ringSize]
@@ -183,6 +245,23 @@ internal class AudioReactiveEngine(private val context: Context) {
 
     private fun processFft(fft: ByteArray, sampleRateHz: Float) {
         val now = SystemClock.uptimeMillis()
+        if (lastFftCallbackMs > 0L) {
+            val interval = (now - lastFftCallbackMs).toFloat()
+            measuredFrameIntervalMs = if (measuredFrameIntervalMs <= 0f) interval
+            else measuredFrameIntervalMs * 0.85f + interval * 0.15f
+        }
+        lastFftCallbackMs = now
+        if (now - lastProbeLogMs >= 2000L) {
+            lastProbeLogMs = now
+            android.util.Log.d(
+                "NothingAudioProbe",
+                String.format(
+                    java.util.Locale.US,
+                    "rateMhz=%d size=%d srHz=%.0f avgIntervalMs=%.1f",
+                    measuredCaptureRateMhz, measuredCaptureSize, sampleRateHz, measuredFrameIntervalMs
+                )
+            )
+        }
         val bins = fft.size / 2
         val nyquist = (sampleRateHz / 2f).coerceAtLeast(8000f)
         val minFreq = 20f
@@ -253,6 +332,27 @@ internal class AudioReactiveEngine(private val context: Context) {
         val threshold = mean + 1.5f * stdDev
         val isBeat = flux > threshold && flux > 0.03f && (now - lastBeatMs) >= 250L
         if (isBeat) lastBeatMs = now
+
+        var lowBand = 0f
+        var midBand = 0f
+        var highBand = 0f
+        for (b in 0 until 32) {
+            val v = rawBands[b] / agcPeak
+            when {
+                b <= 8 -> lowBand += v    // ~20-120 Hz
+                b in 13..24 -> midBand += v // ~250-2500 Hz
+                b >= 28 -> highBand += v  // ~4-8 kHz
+            }
+        }
+        val snap = tempoAnalyzer.processBands(lowBand / 9f, midBand / 12f, highBand / 4f, now)
+        tempoSnapshot = snap
+        val key = currentTrackKey
+        if (snap.locked && !key.isNullOrBlank() && snap.confidence >= AudioTempoAnalyzer.CONFIDENCE_THRESHOLD) {
+            val prevCached = bpmPrefs.getFloat(key, 0f)
+            if (kotlin.math.abs(prevCached - snap.bpm) > 0.5f) {
+                bpmPrefs.edit().putFloat(key, snap.bpm).apply()
+            }
+        }
 
         synchronized(lock) {
             val slot = ring[ringHead]
