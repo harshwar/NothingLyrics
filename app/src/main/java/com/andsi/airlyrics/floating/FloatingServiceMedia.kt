@@ -42,10 +42,12 @@ internal fun FloatingLyricsService.stopSelectedMediaObservation() {
 internal fun FloatingLyricsService.scheduleSelectedCurrentMediaInfoRefresh() {
     syncHandler.removeCallbacks(currentMediaRefreshRunnable)
     if (shouldObserveSelectedMedia()) {
-        syncHandler.postDelayed(
-            currentMediaRefreshRunnable,
-            FloatingLyricsService.CURRENT_MEDIA_REFRESH_INTERVAL_MS
-        )
+        val intervalMs = if (currentMedia.isPlaying && shouldSyncLyrics()) {
+            maxOf(FloatingLyricsService.CURRENT_MEDIA_REFRESH_INTERVAL_MS, 3000L)
+        } else {
+            5000L
+        }
+        syncHandler.postDelayed(currentMediaRefreshRunnable, intervalMs)
     }
 }
 

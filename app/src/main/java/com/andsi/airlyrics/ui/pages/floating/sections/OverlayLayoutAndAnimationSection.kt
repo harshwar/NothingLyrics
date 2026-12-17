@@ -389,8 +389,10 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
         addView(spacer(host, 10))
         val appRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
         lateinit var updateBtn: TextView
+        var updateInFlight = false
         val checkLabel = "CHECK UPDATE (v${BuildConfig.VERSION_NAME})"
         updateBtn = nothingChip(host, checkLabel, false) {
+            if (updateInFlight) return@nothingChip
             if (AppUpdateChecker.getUrl(host).isBlank()) {
                 val input = EditText(host).apply { hint = "https://.../version.json" }
                 AlertDialog.Builder(host)
@@ -401,10 +403,17 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
                     .show()
                 return@nothingChip
             }
+            updateInFlight = true
+            updateBtn.isEnabled = false
+            updateBtn.alpha = 0.65f
             updateBtn.text = "CHECKING..."
             Thread {
                 val check = AppUpdateChecker.checkForUpdate(host)
                 root.post {
+                    updateInFlight = false
+                    updateBtn.isEnabled = true
+                    updateBtn.alpha = 1f
+                    if (!root.isAttachedToWindow) return@post
                     val info = check.getOrNull()
                     if (check.isFailure) {
                         updateBtn.text = checkLabel
@@ -412,18 +421,8 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
                     } else if (info == null) {
                         updateBtn.text = "UP TO DATE (v${BuildConfig.VERSION_NAME})"
                     } else {
-                        updateBtn.text = "DOWNLOADING v${info.versionName}"
-                        Thread {
-                            val dl = AppUpdateChecker.downloadAndPromptInstall(host, info) { pct ->
-                                root.post { updateBtn.text = "UPDATE $pct%" }
-                            }
-                            root.post {
-                                updateBtn.text = checkLabel
-                                if (dl.isFailure) {
-                                    Toast.makeText(host, "Update failed: ${dl.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
-                                }
-                            }
-                        }.start()
+                        updateBtn.text = checkLabel
+                        showLockedUpdateModal(host, root, info)
                     }
                 }
             }.start()
@@ -452,4 +451,122 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
     })
 
     return root
+}
+
+private fun showLockedUpdateModal(
+    host: com.andsi.airlyrics.ui.model.FloatingUiHost,
+    root: android.view.View,
+    info: AppUpdateChecker.UpdateInfo
+) {
+    val activity = (root.context as? android.app.Activity) ?: return
+    if (activity.isFinishing || activity.isDestroyed) return
+
+    val density = activity.resources.displayMetrics.density
+    val pad = (20 * density).toInt()
+    val container = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(pad, pad, pad, pad)
+    }
+    val titleView = TextView(activity).apply {
+        text = "UPDATE AVAILABLE"
+        textSize = 14f
+        typeface = android.graphics.Typeface.MONOSPACE
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+    }
+    val messageView = TextView(activity).apply {
+        text = "Install Nothing Lyrics v${info.versionName}?\n(Current: v${BuildConfig.VERSION_NAME})"
+        textSize = 13f
+        setPadding(0, (8 * density).toInt(), 0, (12 * density).toInt())
+    }
+    val progressText = TextView(activity).apply {
+        text = "PREPARING..."
+        textSize = 12f
+        typeface = android.graphics.Typeface.MONOSPACE
+        fontFeatureSettings = "tnum"
+        visibility = android.view.View.GONE
+        setPadding(0, 0, 0, (8 * density).toInt())
+    }
+    val progressBar = com.andsi.airlyrics.ui.components.DottedProgressBarView(activity).apply {
+        progress = 0f
+        visibility = android.view.View.GONE
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (20 * density).toInt()
+        )
+    }
+    container.addView(titleView)
+    container.addView(messageView)
+    container.addView(progressText)
+    container.addView(progressBar)
+
+    val dialog = AlertDialog.Builder(activity)
+        .setView(container)
+        .setPositiveButton("Install", null)
+        .setNegativeButton("Later", null)
+        .create()
+
+    dialog.setOnShowListener {
+        val installBtn = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        val laterBtn = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        installBtn.setOnClickListener {
+            if (!activity.packageManager.canRequestPackageInstalls()) {
+                Toast.makeText(activity, "Allow installing unknown apps to update", Toast.LENGTH_LONG).show()
+                runCatching {
+                    activity.startActivity(
+                        android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:${activity.packageName}")
+                        )
+                    )
+                }
+                return@setOnClickListener
+            }
+
+            // Lock user on this screen until download + verification finishes
+            dialog.setCancelable(false)
+            dialog.setCanceledOnTouchOutside(false)
+            installBtn.visibility = android.view.View.GONE
+            laterBtn.visibility = android.view.View.GONE
+            titleView.text = "UPDATING TO v${info.versionName}"
+            messageView.text = "Downloading and verifying update. Please stay on this screen..."
+            progressText.visibility = android.view.View.VISIBLE
+            progressText.text = "DOWNLOADING 0%"
+            progressBar.visibility = android.view.View.VISIBLE
+            progressBar.progress = 0f
+
+            Thread {
+                val dl = AppUpdateChecker.downloadAndPromptInstall(activity, info) { pct: Int ->
+                    root.post {
+                        if (!dialog.isShowing) return@post
+                        if (pct < 0) {
+                            progressText.text = "DOWNLOADING..."
+                            progressBar.progress = 0.5f
+                        } else {
+                            progressText.text = "DOWNLOADING $pct%"
+                            progressBar.progress = (pct / 100f).coerceIn(0f, 1f)
+                        }
+                    }
+                }
+                root.post {
+                    if (activity.isFinishing || activity.isDestroyed) return@post
+                    if (dl.isSuccess) {
+                        progressText.text = "READY TO INSTALL"
+                        progressBar.progress = 1f
+                        dialog.setCancelable(true)
+                        dialog.dismiss()
+                    } else {
+                        dialog.setCancelable(true)
+                        dialog.setCanceledOnTouchOutside(true)
+                        titleView.text = "UPDATE FAILED"
+                        messageView.text = dl.exceptionOrNull()?.message ?: "Unable to download update"
+                        progressText.visibility = android.view.View.GONE
+                        progressBar.visibility = android.view.View.GONE
+                        laterBtn.text = "Close"
+                        laterBtn.visibility = android.view.View.VISIBLE
+                    }
+                }
+            }.start()
+        }
+    }
+    dialog.show()
 }

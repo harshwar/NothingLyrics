@@ -121,6 +121,7 @@ internal class OverlayEditToolbarWindow(
         resizeButton = makeIconButton("⇔", "Resize") {
             resizeExpanded = !resizeExpanded
             resizeRow.visibility = if (resizeExpanded) View.VISIBLE else View.GONE
+            if (attached) runCatching { windowManager.updateViewLayout(rootContainer, params) }
             resetTimeout()
         }
         orientButton = makeIconButton("⟲", "Orientation") {

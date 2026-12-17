@@ -34,7 +34,9 @@ internal fun MainUiHost.forgetAuxiliaryDialog(kind: String) {
 internal fun MainUiHost.rememberReader(kind: String, title: String?, text: String, allowScroll: Boolean = false) {
     if (interactions.read("aux.$kind") != null) return
     val id = UUID.randomUUID().toString()
-    readerContent.save(id, text)
+    activity.lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        readerContent.save(id, text)
+    }
     rememberAuxiliaryDialog(kind, Bundle().apply {
         putString("file", id)
         putString("title", title)
@@ -63,7 +65,9 @@ internal fun MainUiHost.restoreAuxiliaryDialogs() {
                 "info" -> showPersistentInfo(saved.getInt("titleRes"), saved.getInt("textRes"))
                 "reader" -> {
                     val file = saved.getString("file") ?: continue
-                    val text = readerContent.load(file)
+                    val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        readerContent.load(file)
+                    }
                     if (interactions.read("aux.$kind")?.getString("file") != file) continue
                     if (text == null) {
                         forgetAuxiliaryDialog(kind)

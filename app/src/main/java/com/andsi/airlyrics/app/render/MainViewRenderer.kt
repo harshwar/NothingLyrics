@@ -208,7 +208,9 @@ internal class MainViewRenderer(
         graph.uiHost.applySystemBarsTheme()
         rebuildCurrentPage()
         host.windowGeneration.value += 1L
-        graph.restoreInteractionWindows()
+        if (!graph.activity.isFinishing && !graph.activity.isDestroyed) {
+            graph.restoreInteractionWindows()
+        }
     }
 
     private fun rememberRenderedPageScroll() {

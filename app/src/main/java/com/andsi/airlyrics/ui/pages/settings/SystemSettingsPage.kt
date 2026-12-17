@@ -63,9 +63,14 @@ private fun backupSettingsCard(activity: MainUiHost): View = with(activity) back
                 ActivityResultContracts.CreateDocument("application/json")
             ) { uri ->
                 if (uri != null) {
-                    SettingsBackup.exportToUri(activity, uri)
-                        .onSuccess { Snackbar.make(cardView, "Settings exported", Snackbar.LENGTH_SHORT).show() }
-                        .onFailure { Snackbar.make(cardView, "Export failed: ${it.message}", Snackbar.LENGTH_SHORT).show() }
+                    kotlin.concurrent.thread(start = true) {
+                        val res = SettingsBackup.exportToUri(activity, uri)
+                        cardView.post {
+                            if (!cardView.isAttachedToWindow) return@post
+                            res.onSuccess { Snackbar.make(cardView, "Settings exported", Snackbar.LENGTH_SHORT).show() }
+                                .onFailure { Snackbar.make(cardView, "Export failed: ${it.message}", Snackbar.LENGTH_SHORT).show() }
+                        }
+                    }
                 }
             }
             importLauncher = hostActivity.activityResultRegistry.register(
@@ -73,12 +78,18 @@ private fun backupSettingsCard(activity: MainUiHost): View = with(activity) back
                 ActivityResultContracts.OpenDocument()
             ) { uri ->
                 if (uri != null) {
-                    SettingsBackup.importFromUri(activity, uri)
-                        .onSuccess { count ->
-                            ColourEngineController.reapplyConfig(activity, isDarkTheme(), immediate = false)
-                            Snackbar.make(cardView, "Imported $count settings", Snackbar.LENGTH_SHORT).show()
+                    kotlin.concurrent.thread(start = true) {
+                        val res = SettingsBackup.importFromUri(activity, uri)
+                        cardView.post {
+                            if (!cardView.isAttachedToWindow) return@post
+                            res.onSuccess { count ->
+                                ColourEngineController.reapplyConfig(activity, isDarkTheme(), immediate = false)
+                                Snackbar.make(cardView, "Imported $count settings", Snackbar.LENGTH_SHORT).show()
+                            }.onFailure {
+                                Snackbar.make(cardView, "Import failed: ${it.message}", Snackbar.LENGTH_SHORT).show()
+                            }
                         }
-                        .onFailure { Snackbar.make(cardView, "Import failed: ${it.message}", Snackbar.LENGTH_SHORT).show() }
+                    }
                 }
             }
         }

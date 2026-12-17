@@ -276,8 +276,9 @@ class AudioTempoAnalyzer(
             }
         }
 
-        // Re-estimate BPM every ~200 ms once we have >= 2.5 s of envelope
-        if (envCount >= 125 && (lastEstimateTimeMs < 0L || timestampMs - lastEstimateTimeMs >= 200L)) {
+        // Re-estimate BPM every 200 ms while locking, then relax to 500 ms once confidently locked
+        val estimateIntervalMs = if (lockedBpm > 0f && confidence >= 0.75f) 500L else 200L
+        if (envCount >= 125 && (lastEstimateTimeMs < 0L || timestampMs - lastEstimateTimeMs >= estimateIntervalMs)) {
             lastEstimateTimeMs = timestampMs
             estimateTempo(timestampMs)
         }

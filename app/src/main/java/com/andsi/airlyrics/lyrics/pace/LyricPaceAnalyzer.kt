@@ -288,9 +288,10 @@ class LyricPaceAnalyzer(
             for (rawLine in lrcText.lines()) {
                 val matches = tagRegex.findAll(rawLine).toList()
                 if (matches.isEmpty()) continue
-                val text = rawLine.replace(tagRegex, "").trim()
-                if (text.isBlank()) continue
-                for (m in matches) {
+                for ((idx, m) in matches.withIndex()) {
+                    val segEnd = matches.getOrNull(idx + 1)?.range?.first ?: rawLine.length
+                    val text = rawLine.substring(m.range.last + 1, segEnd).trim()
+                    if (text.isBlank()) continue
                     val min = m.groupValues[1].toLongOrNull() ?: continue
                     val sec = m.groupValues[2].toLongOrNull() ?: continue
                     val fracStr = m.groupValues[3]

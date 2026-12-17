@@ -35,6 +35,7 @@ import com.andsi.airlyrics.settings.store.LyricsOffsetStore
 import com.andsi.airlyrics.settings.store.LyricsSettingsStore
 
 internal fun FloatingLyricsService.shouldSyncLyrics(): Boolean {
+    if (!currentMedia.isPlaying) return false
     return (isWindowControllerReady() && windowController.isVisible) || isBlackScreenLyricsActive
 }
 

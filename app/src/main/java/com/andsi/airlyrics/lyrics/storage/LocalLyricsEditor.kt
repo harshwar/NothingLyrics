@@ -58,6 +58,11 @@ internal object LocalLyricsEditor {
 
         return LyricsStorage.withStorageLock {
             val entry = findEntry(context, item)
+            val prevContent = if (item.indexKey.isNotBlank()) {
+                entry?.lyricsTextFile?.takeIf { it.isNotBlank() }?.let { LyricsFileStore.readManagedLyrics(context, it) }
+            } else {
+                LyricsFileStore.readRootLyricsTextFileByName(context, item.name)
+            }
             val saved = if (item.indexKey.isNotBlank()) {
                 val lyricsTextFileName = entry?.lyricsTextFile
                     ?.takeIf { it.isNotBlank() }
@@ -75,6 +80,15 @@ internal object LocalLyricsEditor {
                     if (indexed.key == entry.key) indexed.copy(updatedAt = now, provenance = LyricsStorage.PROVENANCE_MANUAL_EDIT, providerId = "local") else indexed
                 }
                 if (!LyricsIndexStore.write(context, updated)) {
+                    if (prevContent != null) {
+                        if (item.indexKey.isNotBlank()) {
+                            entry.lyricsTextFile.takeIf { it.isNotBlank() }?.substringAfterLast('/')?.let {
+                                LyricsFileStore.writeManagedLyrics(context, it, prevContent)
+                            }
+                        } else {
+                            LyricsFileStore.writeRootPlainLyricsFileByName(context, item.name, prevContent)
+                        }
+                    }
                     return@withStorageLock LyricsStorage.LocalLyricsUpdateResult(saved = false)
                 }
             }

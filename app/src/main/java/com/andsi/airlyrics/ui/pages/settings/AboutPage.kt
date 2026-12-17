@@ -46,6 +46,11 @@ internal fun createAboutSettingsPage(activity: MainUiHost, animateChildren: Bool
     container.addView(settingsBackHeader(getString(R.string.ui_about)))
     container.addView(aboutHeader)
     container.addView(card(activity) {
+        addView(label(activity, "WHAT'S NEW IN V2.0", colorTextMuted))
+        addView(bigText(activity, "Nothing Lyrics v2.0"))
+        addView(normalText(activity, "• Album-art OKLab visualizers with continuous color flow\n• Adaptive motion from lyric pace, live BPM & energy drops\n• Black Screen volume control, pre-intro track card & LRC preview\n• 3x lyrics retry, pre-configured setup, locked OTA updater & battery optimizations"))
+    })
+    container.addView(card(activity) {
         addView(label(activity, "CREDITS & LICENSES", colorTextMuted))
         addView(bigText(activity, "Nothing Lyrics"))
         addView(normalText(activity, "Based on AirLyrics (MIT License)."))

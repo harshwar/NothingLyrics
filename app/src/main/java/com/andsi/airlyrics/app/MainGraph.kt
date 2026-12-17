@@ -174,8 +174,72 @@ internal class MainGraph(
         uiHost.observeEditorSession()
         uiHost.observeBatchLyricsSession()
         uiHost.contentContainer?.post {
-            if (!destroyed && !activity.isFinishing && !activity.isDestroyed) restoreInteractionWindows()
+            if (!destroyed && !activity.isFinishing && !activity.isDestroyed) {
+                restoreInteractionWindows()
+                promptMissingStartupPermissionsIfNeeded()
+            }
         }
+        activity.lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.andsi.airlyrics.settings.ota.OtaDictionaryManager.syncNow(activity.applicationContext) }
+        }
+    }
+
+    private fun promptMissingStartupPermissionsIfNeeded() {
+        val prefs = activity.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("startup_permissions_prompted_v2", false)) return
+        prefs.edit().putBoolean("startup_permissions_prompted_v2", true).apply()
+
+        val runtimeMissing = buildList {
+            if (activity.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                add(android.Manifest.permission.RECORD_AUDIO)
+            }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+                activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+            ) {
+                add(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (runtimeMissing.isNotEmpty()) {
+            androidx.core.app.ActivityCompat.requestPermissions(activity, runtimeMissing.toTypedArray(), 9001)
+        }
+
+        val needsOverlay = !android.provider.Settings.canDrawOverlays(activity)
+        val needsNotifListener = !PermissionHelper.hasNotificationListenerAccess(activity)
+        val needsUnknownInstall = !activity.packageManager.canRequestPackageInstalls()
+        if (!needsOverlay && !needsNotifListener && !needsUnknownInstall) return
+
+        val actions = mutableListOf<Pair<String, () -> Unit>>()
+        if (needsNotifListener) {
+            actions += "Notification Access (read playing music)" to {
+                runCatching { activity.startActivity(Intent(ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+            }
+        }
+        if (needsOverlay) {
+            actions += "Display Over Other Apps (floating lyrics)" to {
+                runCatching { PermissionHelper.requestOverlayPermission(activity) }
+            }
+        }
+        if (needsUnknownInstall) {
+            actions += "Install Unknown Apps (OTA updates)" to {
+                runCatching {
+                    activity.startActivity(
+                        Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:${activity.packageName}")
+                        )
+                    )
+                }
+            }
+        }
+        val labels = actions.map { it.first }.toTypedArray()
+        android.app.AlertDialog.Builder(activity)
+            .setTitle("Quick Setup Permissions")
+            .setItems(labels) { _, which -> actions[which].second() }
+            .setPositiveButton("Done", null)
+            .show()
     }
 
     internal fun restoreInteractionWindows() {
@@ -386,7 +450,7 @@ internal class MainGraph(
 
     fun copyLyricsDirectory() {
         val path = viewModel.lyricsDirectoryPath()
-        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
         // The nullable getter and non-null setter make primaryClip read-only in Kotlin.
         @Suppress("UsePropertyAccessSyntax")
         clipboard.setPrimaryClip(
@@ -532,7 +596,7 @@ internal class MainGraph(
             MainUiEffect.RequestOverlayPermission -> requestOverlayPermission()
             MainUiEffect.RequestNotificationPermission -> requestNotificationPermissionIfNeeded()
             MainUiEffect.OpenNotificationListenerSettings ->
-                activity.startActivity(Intent(ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                runCatching { activity.startActivity(Intent(ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             MainUiEffect.OpenUsageAccessSettings ->
                 PermissionHelper.openUsageAccessSettings(activity)
             MainUiEffect.SelectLyricsDirectory -> launchers.selectLyricsDirectory()

@@ -179,7 +179,10 @@ object LyricsSettingsStore {
 
     fun ensurePreconfiguredDefaults(context: Context) {
         val preferences = store(context)
-        if (preferences.getInt("preconfig_version", 0) >= 1) return
+        if (preferences.getInt("preconfig_version", 0) >= 2) return
+        if (!preferences.contains(KEY_LYRICS_SOURCE_ORDER) && !preferences.contains(KEY_LYRICS_SOURCE)) {
+            setLyricsSearchSources(context, LyricsSearchSource.onlineSources.toList())
+        }
         if (!preferences.contains(KEY_INTERLUDE_ANIMATION_ENABLED)) {
             preferences.setBoolean(KEY_INTERLUDE_ANIMATION_ENABLED, true)
         }
@@ -189,7 +192,7 @@ object LyricsSettingsStore {
         if (!preferences.contains(KEY_AUTO_SAVE_LOCAL)) {
             preferences.setBoolean(KEY_AUTO_SAVE_LOCAL, true)
         }
-        preferences.setInt("preconfig_version", 1)
+        preferences.setInt("preconfig_version", 2)
     }
 
     fun setWordByWordLyricsEnabled(context: Context, enabled: Boolean) {

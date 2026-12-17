@@ -160,28 +160,6 @@ internal object LocalLyricsDeleteOps {
         var deletedAny = false
         val now = System.currentTimeMillis()
 
-        matched.forEach { entry ->
-            val deleteGeneratedPlainFallback =
-                mode == LyricsStorage.DeleteMode.WORD_BY_WORD &&
-                    entry.provenance == LyricsStorage.PROVENANCE_WORD_BY_WORD_FALLBACK
-            if (
-                ((mode == LyricsStorage.DeleteMode.PLAIN && entry.provenance != LyricsStorage.PROVENANCE_WORD_BY_WORD_FALLBACK) ||
-                    mode == LyricsStorage.DeleteMode.ALL ||
-                    deleteGeneratedPlainFallback) &&
-                entry.lyricsTextFile.isNotBlank()
-            ) {
-                LyricsFileStore.deleteManagedLyrics(context, entry.lyricsTextFile)
-                deletedAny = true
-            }
-            if (
-                (mode == LyricsStorage.DeleteMode.WORD_BY_WORD || mode == LyricsStorage.DeleteMode.ALL) &&
-                entry.wordByWordFile.isNotBlank()
-            ) {
-                LyricsFileStore.deleteManagedLyrics(context, entry.wordByWordFile)
-                deletedAny = true
-            }
-        }
-
         val updatedEntries = entries.mapNotNull { entry ->
             if (entry.key !in matchedKeys) return@mapNotNull entry
 
@@ -217,7 +195,31 @@ internal object LocalLyricsDeleteOps {
         }
 
         if (updatedEntries.size != entries.size || updatedEntries != entries) {
-            LyricsIndexStore.write(context, updatedEntries)
+            if (!LyricsIndexStore.write(context, updatedEntries)) {
+                return false
+            }
+        }
+
+        matched.forEach { entry ->
+            val deleteGeneratedPlainFallback =
+                mode == LyricsStorage.DeleteMode.WORD_BY_WORD &&
+                    entry.provenance == LyricsStorage.PROVENANCE_WORD_BY_WORD_FALLBACK
+            if (
+                ((mode == LyricsStorage.DeleteMode.PLAIN && entry.provenance != LyricsStorage.PROVENANCE_WORD_BY_WORD_FALLBACK) ||
+                    mode == LyricsStorage.DeleteMode.ALL ||
+                    deleteGeneratedPlainFallback) &&
+                entry.lyricsTextFile.isNotBlank()
+            ) {
+                LyricsFileStore.deleteManagedLyrics(context, entry.lyricsTextFile)
+                deletedAny = true
+            }
+            if (
+                (mode == LyricsStorage.DeleteMode.WORD_BY_WORD || mode == LyricsStorage.DeleteMode.ALL) &&
+                entry.wordByWordFile.isNotBlank()
+            ) {
+                LyricsFileStore.deleteManagedLyrics(context, entry.wordByWordFile)
+                deletedAny = true
+            }
         }
 
         if (mode == LyricsStorage.DeleteMode.PLAIN || mode == LyricsStorage.DeleteMode.ALL) {

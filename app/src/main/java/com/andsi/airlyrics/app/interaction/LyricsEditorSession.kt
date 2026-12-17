@@ -227,9 +227,9 @@ internal class LyricsEditorSession(
         }
     }
 
-    fun cancel() {
-        if (current.value?.busy == true) return
-        loading?.cancel(); pendingWrite?.cancel(); expiryJob?.cancel()
+    fun cancel(force: Boolean = false) {
+        if (!force && current.value?.busy == true) return
+        loading?.cancel(); pendingWrite?.cancel(); expiryJob?.cancel(); operation?.cancel()
         bulkValidation = null
         interactions.read("editor")?.getString("id")?.let(drafts::delete)
         interactions.remove("editor")

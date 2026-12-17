@@ -627,8 +627,14 @@ private class LrcRowsAdapter(
         visibleRows[position].isTimed -> VIEW_TYPE_TIMED
         else -> VIEW_TYPE_RAW
     }
+    private val pendingInsertRunnables = mutableListOf<Runnable>()
     override fun onAttachedToRecyclerView(recyclerView: RecyclerView) { list = recyclerView }
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        val h = recyclerView.handler
+        if (h != null) {
+            pendingInsertRunnables.forEach { h.removeCallbacks(it) }
+        }
+        pendingInsertRunnables.clear()
         pendingInserted.clear()
         list = null
     }
@@ -786,7 +792,11 @@ private class LrcRowsAdapter(
             manager.findFirstVisibleItemPosition()..(manager.findLastVisibleItemPosition() + 1)
         if (visibleInsert) pendingInserted += added
         if (wasEmpty) notifyItemChanged(0) else notifyItemInserted(insertIndex)
-        if (visibleInsert) list?.handler?.postDelayed({ pendingInserted.remove(added) }, 400L)
+        if (visibleInsert) {
+            val r = Runnable { pendingInserted.remove(added) }
+            pendingInsertRunnables += r
+            list?.handler?.postDelayed(r, 400L)
+        }
     }
 
     private class EmptyHolder(view: View) : RecyclerView.ViewHolder(view)
@@ -1455,8 +1465,8 @@ private class FloatingLineEditor(
         if (closing) return true
         closing = true
         hideErrorBubble(animate = false)
-        (host.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-            .hideSoftInputFromWindow(editorCard.windowToken, 0)
+        (host.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(editorCard.windowToken, 0)
         editorCard.clearFocus()
         editorCard.animate().cancel()
         overlay.animate().cancel()

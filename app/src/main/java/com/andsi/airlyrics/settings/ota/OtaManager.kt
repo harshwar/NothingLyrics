@@ -138,8 +138,12 @@ object AppUpdateChecker {
         }
         try {
             if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
-            val total = conn.contentLengthLong.coerceAtLeast(1L)
+            val rawLen = conn.contentLengthLong
+            val hasKnownLen = rawLen > 0L
             var readTotal = 0L
+            var lastPct = -2
+            var lastEmitMs = 0L
+            if (!hasKnownLen) onProgress(-1)
             conn.inputStream.use { input ->
                 tmp.outputStream().use { output ->
                     val buf = ByteArray(16 * 1024)
@@ -148,7 +152,15 @@ object AppUpdateChecker {
                         if (n <= 0) break
                         output.write(buf, 0, n)
                         readTotal += n
-                        onProgress(((readTotal * 100L) / total).toInt().coerceIn(0, 99))
+                        if (hasKnownLen) {
+                            val pct = ((readTotal * 100L) / rawLen).toInt().coerceIn(0, 99)
+                            val now = android.os.SystemClock.uptimeMillis()
+                            if (pct != lastPct && (now - lastEmitMs >= 80L || pct == 99)) {
+                                lastPct = pct
+                                lastEmitMs = now
+                                onProgress(pct)
+                            }
+                        }
                     }
                 }
             }

@@ -437,7 +437,7 @@ class LyricsSearchActivity : AppCompatActivity() {
             if(session.state.value.sources.isEmpty()) {
                 showMissingSourcesDialog()
             } else {
-                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(titleInput.windowToken,0)
+                (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.hideSoftInputFromWindow(titleInput.windowToken,0)
                 titleInput.clearFocus();artistInput.clearFocus();albumInput.clearFocus()
                 pendingSourceFocus=true
                 session.search()
@@ -733,7 +733,7 @@ class LyricsSearchActivity : AppCompatActivity() {
         if (revision != confirmationRevision) {
             if (revision == null) confirmation?.dismiss() else confirmation?.dismissAirDialogImmediately()
             confirmationRevision = revision
-            confirmation = revision?.let { pendingRevision ->
+            confirmation = if (isFinishing || isDestroyed) null else revision?.let { pendingRevision ->
                 showAirConfirmDialog(
                     interactionUi = interactionUi,
                     palette = palette,

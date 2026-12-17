@@ -16,7 +16,7 @@ internal object PermissionHelper {
             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
             "package:${activity.packageName}".toUri()
         )
-        activity.startActivity(intent)
+        runCatching { activity.startActivity(intent) }
     }
 
     fun hasPostNotificationsPermission(context: Context): Boolean {
@@ -46,7 +46,7 @@ internal object PermissionHelper {
         )
         runCatching { activity.startActivity(appDetailsIntent) }
             .onFailure {
-                activity.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                runCatching { activity.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
             }
     }
 
@@ -71,6 +71,6 @@ internal object PermissionHelper {
         val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
         }
-        activity.startActivity(intent)
+        runCatching { activity.startActivity(intent) }
     }
 }

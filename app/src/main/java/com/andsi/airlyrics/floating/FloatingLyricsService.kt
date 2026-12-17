@@ -401,6 +401,7 @@ open class FloatingLyricsService : Service() {
     }
 
     override fun onDestroy() {
+        clearCachedTrackArtDrawable()
         serviceScope.cancel()
         runCatching { application?.unregisterActivityLifecycleCallbacks(activityLifecycleCallbacks) }
         if (Build.VERSION.SDK_INT >= 31) {

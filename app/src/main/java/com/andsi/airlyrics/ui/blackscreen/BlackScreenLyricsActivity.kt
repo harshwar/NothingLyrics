@@ -984,7 +984,20 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         super.onDestroy()
     }
 
-    override fun onSensorChanged(event: SensorEvent) = Unit
+    override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type != Sensor.TYPE_PROXIMITY) return
+        val maxRange = event.sensor.maximumRange.coerceAtLeast(1f)
+        val covered = event.values.firstOrNull()?.let { it < minOf(5f, maxRange) } ?: false
+        if (covered == isPocketCovered) return
+        isPocketCovered = covered
+        if (covered) {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (::visualizerView.isInitialized) visualizerView.setVisualizerActive(false)
+        } else {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (::visualizerView.isInitialized) visualizerView.setVisualizerActive(true)
+        }
+    }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
