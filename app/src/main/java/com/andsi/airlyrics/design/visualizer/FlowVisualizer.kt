@@ -22,8 +22,8 @@ internal class FlowVisualizer(
     private var treble = 0f
     var energy = 0.6f
 
-    private val particleCount = 60
-    private val maxTrailLen = 8
+    private val particleCount = 110
+    private val maxTrailLen = 12
     private val px = FloatArray(particleCount)
     private val py = FloatArray(particleCount)
     private val life = FloatArray(particleCount)
@@ -52,9 +52,10 @@ internal class FlowVisualizer(
     }
 
     private fun respawnParticle(i: Int, randomLife: Boolean) {
-        px[i] = noise.nextRandom() * DotBucketRenderer.LOGICAL_W
-        py[i] = noise.nextRandom() * DotBucketRenderer.LOGICAL_H
-        maxLife[i] = 4f + noise.nextRandom() * 6f
+        val margin = 12f
+        px[i] = margin + noise.nextRandom() * (DotBucketRenderer.LOGICAL_W - margin * 2f)
+        py[i] = margin + noise.nextRandom() * (DotBucketRenderer.LOGICAL_H - margin * 2f)
+        maxLife[i] = 4.5f + noise.nextRandom() * 6f
         life[i] = if (randomLife) noise.nextRandom() * maxLife[i] else 0f
         hCount[i] = 0
         hHead[i] = 0
@@ -95,8 +96,10 @@ internal class FlowVisualizer(
 
             var nx = px[i] + vx
             var ny = py[i] + vy
-            if (nx < 0f) nx += w else if (nx > w) nx -= w
-            if (ny < 0f) ny += h else if (ny > h) ny -= h
+            if (nx < 2f || nx > w - 2f || ny < 2f || ny > h - 2f) {
+                respawnParticle(i, randomLife = false)
+                continue
+            }
             px[i] = nx
             py[i] = ny
 
@@ -116,7 +119,21 @@ internal class FlowVisualizer(
         val scaleX = width / DotBucketRenderer.LOGICAL_W
         val scaleY = height / DotBucketRenderer.LOGICAL_H
         val scale = min(scaleX, scaleY)
-        val activeTrail = (4 + ((bass + treble) * 2.5f).roundToInt()).coerceIn(4, maxTrailLen)
+        val activeTrail = (6 + ((bass + treble) * 4f).roundToInt()).coerceIn(6, maxTrailLen)
+
+        // Subtle ambient starfield so dark regions feel alive
+        for (syIdx in 0 until 8) {
+            val py = (12f + syIdx * 20f) * scaleY
+            for (sxIdx in 0 until 15) {
+                val pxPos = (14f + sxIdx * 22f) * scaleX
+                val bgN = noise.n2(sxIdx * 0.23f - timeSec * 0.09f + noise.ox, syIdx * 0.23f + noise.oy)
+                if (bgN > 0.50f) {
+                    val twinkle = 0.16f + treble * 0.16f
+                    val bgColorV = 0.5f + 0.5f * kotlin.math.sin(sxIdx * 0.18f - syIdx * 0.14f + timeSec * 0.55f)
+                    bucketRenderer.addDot(pxPos, py, 0.9f * scale, bgColorV, twinkle * bgN, hot = false)
+                }
+            }
+        }
 
         for (i in 0 until particleCount) {
             val count = min(hCount[i], activeTrail)
@@ -135,13 +152,14 @@ internal class FlowVisualizer(
                 val f = (k + 1f) / count.toFloat()
                 val isHead = k == count - 1
                 val colorV = 0.5f + 0.5f * kotlin.math.sin(timeSec * 0.75f + i * 0.38f + f * 2.1f + nv * 1.5f)
-                val isHot = isHead && palette.isAlbum && (bass > 0.48f || i % 7 == 0)
+                val sparkle = treble > 0.4f && isHead && (i % 5 == 0)
+                val isHot = isHead && ((palette.isAlbum && (bass > 0.42f || i % 6 == 0)) || sparkle)
                 bucketRenderer.addDot(
                     hx[base + idx] * scaleX,
                     hy[base + idx] * scaleY,
-                    (0.65f + f * 1.15f) * scale,
+                    (0.70f + f * 1.30f + if (isHead) bass * 0.35f else 0f) * scale,
                     colorV,
-                    (0.18f + 0.48f * f) * lifeAlpha,
+                    (0.20f + 0.52f * f) * lifeAlpha,
                     hot = isHot
                 )
             }

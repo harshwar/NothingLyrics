@@ -90,6 +90,12 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     }
 
     var externalAudioProvider: (() -> AudioFeatures?)? = null
+    var onSongReactiveFrame: ((shakeXDp: Float, shakeYDp: Float, punchScale: Float, glowNorm: Float) -> Unit)? = null
+    private var shakeImpulse = 0f
+    private var shakeAngle = 0f
+    private var punchImpulse = 0f
+    private var breakdownDim = 1f
+    private var prevBass = 0f
 
     private val frameRunnable = object : Runnable {
         override fun run() {
@@ -108,6 +114,9 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
                 } else {
                     val baseDt = if (isPlaying) dt else (dt / 3L).coerceAtLeast(1L)
                     val tempo = audioEngine.tempoSnapshot
+                    val targetBkDim = if (tempo.isBreakdown && !tempo.isDrop) 0.75f else 1.0f
+                    breakdownDim += (targetBkDim - breakdownDim) * (1f - kotlin.math.exp(-dt / 450f))
+                    sharedBuckets.globalDimFactor = dimFactor * breakdownDim
                     val lyricPace = BlackScreenLyricsBus.state.value.paceFactor
                     val blendedPace = AdaptiveMotionBlender.blendPace(lyricPace, tempo.bpm, tempo.confidence)
                     val speedScale = AdaptiveMotionBlender.computeVisualizerSpeedScale(
@@ -138,6 +147,35 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
                         rawAudio
                     }
                     activeVisualizer().update(effectiveDt, audio)
+
+                    val reducedMotion = !android.animation.ValueAnimator.areAnimatorsEnabled()
+                    if (isPlaying && settings.adaptiveMotionEnabled && !reducedMotion) {
+                        val bassSpike = (rawAudio.bass - prevBass) > 0.14f && rawAudio.bass > 0.62f
+                        if (rawAudio.beat || bassSpike) {
+                            val hit = (1.5f + rawAudio.beatStrength * 4.0f + rawAudio.bass * 3.0f +
+                                if (tempo.isDrop) 2.2f else 0f).coerceAtMost(9.0f) * settings.adaptiveMotionStrength
+                            if (hit > shakeImpulse) {
+                                shakeImpulse = hit
+                                shakeAngle += 2.39996f
+                            }
+                            val punch = (0.012f + rawAudio.bass * 0.024f).coerceAtMost(0.036f) * settings.adaptiveMotionStrength
+                            if (punch > punchImpulse) punchImpulse = punch
+                        }
+                        prevBass = rawAudio.bass
+                        shakeImpulse *= kotlin.math.exp(-dt / 85f)
+                        punchImpulse *= kotlin.math.exp(-dt / 110f)
+                        val glow = (rawAudio.mid * 0.6f + rawAudio.bass * 0.4f).coerceIn(0f, 1f)
+                        onSongReactiveFrame?.invoke(
+                            kotlin.math.cos(shakeAngle) * shakeImpulse,
+                            kotlin.math.sin(shakeAngle) * shakeImpulse,
+                            1f + punchImpulse,
+                            glow
+                        )
+                    } else {
+                        shakeImpulse = 0f
+                        punchImpulse = 0f
+                        onSongReactiveFrame?.invoke(0f, 0f, 1f, 0f)
+                    }
                 }
                 invalidate()
             }

@@ -119,12 +119,16 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         }
     }
 
+    private var baseShiftX = 0f
+    private var baseShiftY = 0f
     private val pixelShiftRunnable = object : Runnable {
         override fun run() {
             val density = resources.displayMetrics.density
             val maxShift = (8 * density).toInt().coerceAtLeast(1)
-            contentGroup.translationX = Random.nextInt(-maxShift, maxShift + 1).toFloat()
-            contentGroup.translationY = Random.nextInt(-maxShift, maxShift + 1).toFloat()
+            baseShiftX = Random.nextInt(-maxShift, maxShift + 1).toFloat()
+            baseShiftY = Random.nextInt(-maxShift, maxShift + 1).toFloat()
+            contentGroup.translationX = baseShiftX
+            contentGroup.translationY = baseShiftY
             handler.postDelayed(this, 45_000L)
         }
     }
@@ -154,8 +158,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         contentGroup = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            val hPad = (32 * density).toInt()
-            val vPad = (24 * density).toInt()
+            val hPad = (16 * density).toInt()
+            val vPad = (12 * density).toInt()
             setPadding(hPad, vPad, hPad, vPad)
         }
 
@@ -180,10 +184,10 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     maxLines = 8
 
     setPadding(
-        (24 * density).toInt(),
-        (12 * density).toInt(),
-        (24 * density).toInt(),
-        (12 * density).toInt()
+        (8 * density).toInt(),
+        (4 * density).toInt(),
+        (8 * density).toInt(),
+        (4 * density).toInt()
     )
 
     layoutParams = LinearLayout.LayoutParams(
@@ -194,8 +198,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
     TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
         this,
-        28,
-        144,
+        24,
+        160,
         2,
         TypedValue.COMPLEX_UNIT_SP
     )
@@ -488,7 +492,22 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             }
         })
 
-        visualizerView = BlackScreenVisualizerView(this)
+        visualizerView = BlackScreenVisualizerView(this).apply {
+            onSongReactiveFrame = { shakeXDp, shakeYDp, punchScale, glowNorm ->
+                val sx = shakeXDp * density
+                val sy = shakeYDp * density
+                contentGroup.translationX = baseShiftX + sx
+                contentGroup.translationY = baseShiftY + sy
+                translationX = sx * 0.45f
+                translationY = sy * 0.45f
+                if (currentLineView.visibility == View.VISIBLE) {
+                    currentLineView.scaleX = punchScale
+                    currentLineView.scaleY = punchScale
+                    val glowRadius = (4f + glowNorm * 10f) * density
+                    currentLineView.setShadowLayer(glowRadius, 0f, 0f, if (albumTintEnabled) baseTextColor else Color.BLACK)
+                }
+            }
+        }
 
         rootView = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -567,13 +586,15 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         setContentView(rootView)
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootView) { _, insets ->
             val cutout = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
-            val hPad = (32 * density).toInt()
-            val vPad = (24 * density).toInt()
+            val sideInset = maxOf(cutout.left, cutout.right)
+            val vInset = maxOf(cutout.top, cutout.bottom)
+            val hPad = (16 * density).toInt()
+            val vPad = (12 * density).toInt()
             contentGroup.setPadding(
-                hPad + cutout.left,
-                vPad + cutout.top,
-                hPad + cutout.right,
-                vPad + cutout.bottom
+                hPad + sideInset,
+                vPad + vInset,
+                hPad + sideInset,
+                vPad + vInset
             )
             (hudFeedbackPill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                 lp.topMargin = (20 * density).toInt() + cutout.top

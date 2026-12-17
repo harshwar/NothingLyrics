@@ -22,7 +22,7 @@ internal class TerrainVisualizer(
     private var mid = 0f
     private var treble = 0f
     private val spectrum = FloatArray(32)
-    private val minYPerCol = FloatArray(60)
+    private val minYPerCol = FloatArray(68)
     var energy = 0.6f
 
     override fun configure(seed: Long, width: Int, height: Int, palette: VisualizerPalette) {
@@ -56,36 +56,51 @@ internal class TerrainVisualizer(
         val scaleY = height / DotBucketRenderer.LOGICAL_H
         val scale = min(scaleX, scaleY)
 
-        val lines = 12
-        val cols = 60
+        val lines = 16
+        val cols = 68
         minYPerCol.fill(Float.MAX_VALUE)
+
+        // Subtle treble-reactive starfield above the horizon
+        for (syIdx in 0 until 4) {
+            val py = (8f + syIdx * 12f) * scaleY
+            for (sxIdx in 0 until 14) {
+                val lx = 14f + sxIdx * 24f
+                val bgN = noise.n2(sxIdx * 0.25f - timeSec * 0.08f + noise.ox, syIdx * 0.25f + noise.oy)
+                if (bgN > 0.48f) {
+                    val bgColorV = 0.5f + 0.5f * sin(sxIdx * 0.16f - syIdx * 0.14f + timeSec * 0.5f)
+                    val twinkle = (0.14f + treble * 0.26f) * bgN
+                    bucketRenderer.addDot(lx * scaleX, py, 0.9f * scale, bgColorV, twinkle, hot = treble > 0.65f && bgN > 0.78f)
+                }
+            }
+        }
 
         // Draw front-to-back so closer ridges occlude dots behind them
         for (l in lines - 1 downTo 0) {
             val depthFrac = l / (lines - 1f)
-            val y0 = 40f + depthFrac.pow(1.22f) * 98f
+            val y0 = 28f + depthFrac.pow(1.18f) * 122f
             val v = l / lines.toFloat()
-            val alpha = 0.22f + v * 0.46f
-            val radius = (1.1f + l * 0.06f) * scale
+            val alpha = 0.20f + v * 0.50f
+            val radius = (0.75f + depthFrac * 1.45f) * scale
             val scrollSpeed = 0.5f * (0.4f + energy + mid * 0.35f)
 
             for (k in 0 until cols) {
-                val lx = 10f + k * 5.5f
-                val edge = sin((k / 59f) * 3.1415927f)
-                val symBand = kotlin.math.abs(k - 29.5f) / 29.5f
+                val lx = 8f + k * 4.82f
+                val edge = sin((k / (cols - 1f)) * 3.1415927f)
+                val symBand = kotlin.math.abs(k - ((cols - 1f) / 2f)) / ((cols - 1f) / 2f)
                 val bandIdx = (symBand * 31f).toInt().coerceIn(0, 31)
-                val specBoost = spectrum[bandIdx] * 0.35f
-                val jitter = if (l >= 9 && treble > 0.25f) (noise.n2(k * 0.7f, timeSec * 4f) - 0.5f) * treble * 3f else 0f
+                val specBoost = spectrum[bandIdx] * 0.42f
+                val jitter = if (l >= 11 && treble > 0.22f) (noise.n2(k * 0.7f, timeSec * 4f) - 0.5f) * treble * 3.2f else 0f
 
+                val waveCrest = 0.16f * (0.5f + 0.5f * sin(k * 0.16f - timeSec * 1.3f + l * 0.5f)) * (0.3f + bass)
                 val h = max(
                     0f,
-                    (noise.n2(k * 0.13f + noise.ox, l * 0.45f - timeSec * scrollSpeed + noise.oy) - 0.45f) * 2.2f + specBoost
+                    (noise.n2(k * 0.13f + noise.ox, l * 0.45f - timeSec * scrollSpeed + noise.oy) - 0.42f) * 2.35f + specBoost + waveCrest
                 )
-                val ly = y0 - h * edge * (14f + bass * 22f) + jitter
+                val ly = y0 - h * edge * (16f + bass * 24f) + jitter
                 if (ly < minYPerCol[k]) {
                     minYPerCol[k] = ly
                     val colorWave = 0.5f + 0.5f * sin(k * 0.12f - timeSec * 0.85f + l * 0.35f)
-                    val isHot = palette.isAlbum && l >= lines - 3 && specBoost > 0.22f
+                    val isHot = l >= lines - 4 && ((palette.isAlbum && (specBoost > 0.18f || bass > 0.58f)) || (treble > 0.55f && k % 6 == 0))
                     bucketRenderer.addDot(lx * scaleX, ly * scaleY, radius, colorWave, alpha, hot = isHot)
                 }
             }

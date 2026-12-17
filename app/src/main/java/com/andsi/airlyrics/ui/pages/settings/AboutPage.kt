@@ -216,7 +216,11 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0.3
+private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0.4
+• Upgraded Flow & Dot Terrain visualizers (higher density, starfield sky, 3D depth, and fixed edge-sticking).
+• Added dynamic kick/bass screen & lyric shake (up to 9dp on heavy drops), beat scale punch, vocal glow, and breakdown contrast.
+
+v2.0.3
 • Fixed Check Update modal not opening when host context is wrapped.
 
 v2.0.2
