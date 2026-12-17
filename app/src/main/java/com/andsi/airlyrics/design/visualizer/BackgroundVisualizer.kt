@@ -7,6 +7,7 @@ import android.graphics.RectF
 import com.andsi.airlyrics.design.theme.NothingPalette
 import com.andsi.airlyrics.design.theme.ThemeState
 import kotlin.math.PI
+import kotlin.math.cbrt
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.pow
@@ -248,14 +249,23 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
         bucketColorSumB.fill(0f)
         bucketColorSamples.fill(0)
 
-        // Default lyric rect matching Section 5.2 logical ratio (x: 30..310 / 340, y: 56..112 / 153)
+        // Responsive lyric rect: wider center band in landscape, taller center band in portrait
         if (width > 0 && height > 0) {
-            lyricRect.set(
-                width * (30f / LOGICAL_W),
-                height * (56f / LOGICAL_H),
-                width * (310f / LOGICAL_W),
-                height * (112f / LOGICAL_H)
-            )
+            if (width >= height) {
+                lyricRect.set(
+                    width * (30f / LOGICAL_W),
+                    height * (56f / LOGICAL_H),
+                    width * (310f / LOGICAL_W),
+                    height * (112f / LOGICAL_H)
+                )
+            } else {
+                lyricRect.set(
+                    width * 0.08f,
+                    height * 0.34f,
+                    width * 0.92f,
+                    height * 0.66f
+                )
+            }
         }
     }
 
@@ -271,7 +281,9 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
         var alpha = if (hot) {
             if (inLyric) 0.3f else 0.75f
         } else {
-            wantedAlpha.coerceAtMost(brightnessCap)
+            // Gentle AMOLED low-end lift while respecting brightnessCap
+            val curved = wantedAlpha.coerceIn(0f, 1f).pow(0.88f)
+            curved.coerceAtMost(brightnessCap)
         }
         if (!hot && inLyric) alpha *= 0.3f
         alpha = (alpha * globalDimFactor).coerceIn(0f, 1f)
@@ -305,13 +317,10 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
             arr[idx * 2 + 1] = py
             counts[bucket] = idx + 1
 
-            val mix = v.coerceIn(0f, 1f)
-            val r = Color.red(palette.a) + (Color.red(palette.b) - Color.red(palette.a)) * mix
-            val g = Color.green(palette.a) + (Color.green(palette.b) - Color.green(palette.a)) * mix
-            val b = Color.blue(palette.a) + (Color.blue(palette.b) - Color.blue(palette.a)) * mix
-            bucketColorSumR[bucket] += r
-            bucketColorSumG[bucket] += g
-            bucketColorSumB[bucket] += b
+            val mixed = okLabMix(palette.a, palette.b, v.coerceIn(0f, 1f))
+            bucketColorSumR[bucket] += Color.red(mixed).toFloat()
+            bucketColorSumG[bucket] += Color.green(mixed).toFloat()
+            bucketColorSumB[bucket] += Color.blue(mixed).toFloat()
             bucketColorSamples[bucket]++
         }
     }
@@ -359,5 +368,47 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
                 canvas.drawPoints(hotPoints[sIdx], 0, count * 2, paint)
             }
         }
+    }
+
+    private fun srgbToLinear(c: Int): Float {
+        val v = c / 255f
+        return if (v <= 0.04045f) v / 12.92f else ((v + 0.055f) / 1.055f).pow(2.4f)
+    }
+
+    private fun linearToSrgb(v: Float): Int {
+        val c = v.coerceIn(0f, 1f)
+        val s = if (c <= 0.0031308f) c * 12.92f else 1.055f * c.pow(1f / 2.4f) - 0.055f
+        return (s * 255f).roundToInt().coerceIn(0, 255)
+    }
+
+    private fun okLabMix(colorA: Int, colorB: Int, t: Float): Int {
+        if (colorA == colorB) return colorA
+        val rA = srgbToLinear(Color.red(colorA))
+        val gA = srgbToLinear(Color.green(colorA))
+        val bA = srgbToLinear(Color.blue(colorA))
+        val rB = srgbToLinear(Color.red(colorB))
+        val gB = srgbToLinear(Color.green(colorB))
+        val bB = srgbToLinear(Color.blue(colorB))
+
+        val lA = cbrt(0.4122214708f * rA + 0.5363325363f * gA + 0.0514459929f * bA)
+        val mA = cbrt(0.2119034982f * rA + 0.6806995451f * gA + 0.1073969566f * bA)
+        val sA = cbrt(0.0883024619f * rA + 0.2817188376f * gA + 0.6299787005f * bA)
+
+        val lB = cbrt(0.4122214708f * rB + 0.5363325363f * gB + 0.0514459929f * bB)
+        val mB = cbrt(0.2119034982f * rB + 0.6806995451f * gB + 0.1073969566f * bB)
+        val sB = cbrt(0.0883024619f * rB + 0.2817188376f * gB + 0.6299787005f * bB)
+
+        val l = lA + (lB - lA) * t
+        val m = mA + (mB - mA) * t
+        val s = sA + (sB - sA) * t
+
+        val l3 = l * l * l
+        val m3 = m * m * m
+        val s3 = s * s * s
+
+        val r = +4.0767416621f * l3 - 3.3077115913f * m3 + 0.2309699292f * s3
+        val g = -1.2684380046f * l3 + 2.6097574011f * m3 - 0.3413193965f * s3
+        val b = -0.0041960863f * l3 - 0.7034186147f * m3 + 1.7076147010f * s3
+        return Color.rgb(linearToSrgb(r), linearToSrgb(g), linearToSrgb(b))
     }
 }

@@ -15,6 +15,7 @@ import com.andsi.airlyrics.design.visualizer.DotBucketRenderer
 import com.andsi.airlyrics.design.visualizer.DotFieldVisualizer
 import com.andsi.airlyrics.design.visualizer.FlowVisualizer
 import com.andsi.airlyrics.design.visualizer.SimulatedAudioSource
+import com.andsi.airlyrics.design.visualizer.SpinningVinylBackground
 import com.andsi.airlyrics.design.visualizer.TerrainVisualizer
 import com.andsi.airlyrics.design.visualizer.VisualizerBackgroundMode
 import com.andsi.airlyrics.design.visualizer.VisualizerPalette
@@ -40,6 +41,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     private val dotField = DotFieldVisualizer(sharedBuckets)
     private val flow = FlowVisualizer(sharedBuckets)
     private val terrain = TerrainVisualizer(sharedBuckets)
+    private val vinyl = SpinningVinylBackground()
     private val simulatedAudio = SimulatedAudioSource()
 
     private val loopHandler = Handler(Looper.getMainLooper())
@@ -49,6 +51,8 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     private var pausedAtMs = 0L
     private var lastFrameMs = 0L
     private var seed: Long = 0x4E4F5448L
+    private var seedCrossfadeRemainingMs: Long = 0L
+    private var pendingSeed: Long? = null
     private var settings: VisualizerSettings = VisualizerSettingsStore.load(context)
     private var palette: VisualizerPalette = VisualizerPalette.NOTHING
 
@@ -65,13 +69,17 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
             val dt = (now - lastFrameMs).coerceIn(1L, 250L)
             lastFrameMs = now
 
-            val dimFactor = computePauseDimFactor(now)
+            val dimFactor = computePauseDimFactor(now) * computeSeedCrossfadeFactor(dt)
             sharedBuckets.globalDimFactor = dimFactor
 
             if (dimFactor > 0.02f) {
-                val effectiveDt = if (isPlaying) dt else (dt / 3L).coerceAtLeast(1L)
-                val audio = externalAudioProvider?.invoke() ?: simulatedAudio.step(effectiveDt, settings.energy)
-                activeVisualizer().update(effectiveDt, audio)
+                if (settings.backgroundMode == VisualizerBackgroundMode.VINYL) {
+                    vinyl.update(dt, isPlaying)
+                } else {
+                    val effectiveDt = if (isPlaying) dt else (dt / 3L).coerceAtLeast(1L)
+                    val audio = externalAudioProvider?.invoke() ?: simulatedAudio.step(effectiveDt, settings.energy)
+                    activeVisualizer().update(effectiveDt, audio)
+                }
             }
             invalidate()
 
@@ -105,10 +113,41 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
         }
     }
 
+    fun setAlbumArt(bitmap: android.graphics.Bitmap?) {
+        vinyl.setAlbumArt(bitmap)
+        if (settings.backgroundMode == VisualizerBackgroundMode.VINYL) {
+            invalidate()
+        }
+    }
+
     fun setTrackSeed(newSeed: Long) {
-        if (seed == newSeed) return
-        seed = newSeed
-        configureActive()
+        if (seed == newSeed || pendingSeed == newSeed) return
+        if (!running || width <= 0 || height <= 0) {
+            seed = newSeed
+            configureActive()
+            return
+        }
+        pendingSeed = newSeed
+        seedCrossfadeRemainingMs = 600L
+    }
+
+    private fun computeSeedCrossfadeFactor(dtMs: Long): Float {
+        if (seedCrossfadeRemainingMs <= 0L) return 1f
+        val prev = seedCrossfadeRemainingMs
+        seedCrossfadeRemainingMs = (prev - dtMs).coerceAtLeast(0L)
+        val half = 300L
+        if (prev > half && seedCrossfadeRemainingMs <= half) {
+            pendingSeed?.let { nextSeed ->
+                seed = nextSeed
+                pendingSeed = null
+                configureActive()
+            }
+        }
+        return if (seedCrossfadeRemainingMs > half) {
+            ((seedCrossfadeRemainingMs - half) / half.toFloat()).coerceIn(0.05f, 1f)
+        } else {
+            (1f - (seedCrossfadeRemainingMs / half.toFloat())).coerceIn(0.05f, 1f)
+        }
     }
 
     fun setPlaybackPlaying(playing: Boolean) {
@@ -186,7 +225,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
             isAttachedToWindow &&
             visibility == VISIBLE &&
             windowVisibility == VISIBLE &&
-            settings.backgroundMode == VisualizerBackgroundMode.PROCEDURAL
+            settings.backgroundMode != VisualizerBackgroundMode.OFF
         if (shouldRun) startLoop() else stopLoop()
     }
 
@@ -205,7 +244,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (settings.backgroundMode != VisualizerBackgroundMode.PROCEDURAL) return
+        if (settings.backgroundMode == VisualizerBackgroundMode.OFF) return
 
         val startNs = System.nanoTime()
         // Burn-in protection: slow sine path <= 2px shift
@@ -215,7 +254,11 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
 
         canvas.save()
         canvas.translate(shiftX, shiftY)
-        activeVisualizer().draw(canvas)
+        if (settings.backgroundMode == VisualizerBackgroundMode.VINYL) {
+            vinyl.draw(canvas, width, height, settings.brightnessCap, sharedBuckets.globalDimFactor)
+        } else {
+            activeVisualizer().draw(canvas)
+        }
         canvas.restore()
 
         lastDrawTimeMs = (System.nanoTime() - startNs) / 1_000_000f

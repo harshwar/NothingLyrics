@@ -6,8 +6,8 @@ import kotlin.math.hypot
 import kotlin.math.min
 
 /**
- * C1: Dot Field visualizer (Section 5.3).
- * 34x15 grid of dots driven by scrolling FBM noise and an expanding bass-reactive ring.
+ * C1 + C12 + C14: Dot Field visualizer with responsive grid, secondary depth layer,
+ * multi-ring beat wave interference, and treble sparkles.
  */
 internal class DotFieldVisualizer(
     private val bucketRenderer: DotBucketRenderer = DotBucketRenderer()
@@ -18,7 +18,12 @@ internal class DotFieldVisualizer(
     private var palette = VisualizerPalette.NOTHING
     private var timeSec = 0f
     private var bass = 0f
+    private var mid = 0f
+    private var treble = 0f
     var energy = 0.6f
+
+    private val ringRadii = floatArrayOf(0f, -1f, -1f)
+    private var nextRingSlot = 1
 
     override fun configure(seed: Long, width: Int, height: Int, palette: VisualizerPalette) {
         this.width = width
@@ -28,8 +33,24 @@ internal class DotFieldVisualizer(
     }
 
     override fun update(dtMs: Long, audio: AudioFeatures) {
-        timeSec += dtMs.coerceIn(0L, 250L) / 1000f
+        val dt = dtMs.coerceIn(0L, 250L) / 1000f
+        timeSec += dt
         bass = audio.bass
+        mid = audio.mid
+        treble = audio.treble
+
+        val speed = 38f * (0.5f + energy)
+        ringRadii[0] = (ringRadii[0] + speed * dt) % 170f
+        for (k in 1 until ringRadii.size) {
+            if (ringRadii[k] >= 0f) {
+                ringRadii[k] += speed * 1.15f * dt
+                if (ringRadii[k] > 190f) ringRadii[k] = -1f
+            }
+        }
+        if (audio.beat) {
+            ringRadii[nextRingSlot] = 2f
+            nextRingSlot = if (nextRingSlot == 1) 2 else 1
+        }
     }
 
     override fun draw(canvas: Canvas) {
@@ -42,11 +63,12 @@ internal class DotFieldVisualizer(
         val scaleY = height / logicalH
         val scale = min(scaleX, scaleY)
 
-        val cols = 34
-        val rows = 15
+        val aspect = width.toFloat() / height.toFloat().coerceAtLeast(1f)
+        val cols = if (aspect >= 1f) 34 else 20
+        val rows = if (aspect >= 1f) 15 else 26
         val sx = (logicalW - 10f) / (cols - 1)
         val sy = (logicalH - 10f) / (rows - 1)
-        val ph = (timeSec * 38f * (0.5f + energy)) % 170f
+        val scrollBoost = 1f + mid * 0.6f
 
         for (j in 0 until rows) {
             val ly = 5f + j * sy
@@ -55,16 +77,37 @@ internal class DotFieldVisualizer(
                 val lx = 5f + i * sx
                 val px = lx * scaleX
                 val nv = noise.fbm(
-                    i * 0.2f + timeSec * 0.3f * energy + noise.ox,
-                    j * 0.2f - timeSec * 0.18f + noise.oy
+                    i * 0.2f + timeSec * 0.3f * energy * scrollBoost + noise.ox,
+                    j * 0.2f - timeSec * 0.18f * scrollBoost + noise.oy
                 )
                 val d = hypot(lx - logicalW / 2f, (ly - logicalH / 2f) * 1.4f)
-                val diff = (d - ph) / 16f
-                val rg = exp(-(diff * diff)) * bass * 2f
-                val v = min(1f, nv * 0.8f + rg * 0.6f)
+                var rg = 0f
+                for (k in ringRadii.indices) {
+                    val rk = ringRadii[k]
+                    if (rk >= 0f) {
+                        val diff = (d - rk) / 16f
+                        rg += exp(-(diff * diff)) * bass * (if (k == 0) 1.7f else 1.1f)
+                    }
+                }
+                val v = min(1f, nv * 0.8f + rg * 0.55f)
                 val r = (0.7f + v * 1.8f) * scale
-                val isHot = !palette.isAlbum && v > 0.95f
+                val sparkle = treble > 0.35f && nv > 0.84f && ((i * 31 + j * 17 + (timeSec * 8f).toInt()) % 19 == 0)
+                val isHot = !palette.isAlbum && (v > 0.95f || sparkle)
                 bucketRenderer.addDot(px, py, r, v, 0.06f + v * 0.6f, hot = isHot)
+            }
+        }
+
+        // Secondary softer depth layer (offset half-cell)
+        for (j in 0 until rows - 1 step 2) {
+            val ly = 5f + (j + 0.5f) * sy
+            val py = ly * scaleY
+            for (i in 0 until cols - 1 step 2) {
+                val lx = 5f + (i + 0.5f) * sx
+                val px = lx * scaleX
+                val bgN = noise.n2(i * 0.15f - timeSec * 0.1f + noise.ox, j * 0.15f + noise.oy)
+                if (bgN > 0.45f) {
+                    bucketRenderer.addDot(px, py, 0.9f * scale, bgN, 0.14f * bgN, hot = false)
+                }
             }
         }
         bucketRenderer.flush(canvas, scale)

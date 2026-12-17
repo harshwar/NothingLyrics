@@ -507,9 +507,11 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         busJob?.cancel()
         busJob = activityScope.launch {
             BlackScreenLyricsBus.state.collectLatest { state ->
-                if (::visualizerView.isInitialized && state.song != null) {
-                    val s = state.song
-                    visualizerView.setTrackSeed(VisualizerNoise.trackSeed(s.title, s.artist, s.album, s.durationMs))
+                if (::visualizerView.isInitialized) {
+                    state.song?.let { s ->
+                        visualizerView.setTrackSeed(VisualizerNoise.trackSeed(s.title, s.artist, s.album, s.durationMs))
+                    }
+                    visualizerView.setAlbumArt(state.albumArt)
                 }
                 if (state.isLoadingLyrics && state.title.isNotBlank()) {
                     stopGapPulse()

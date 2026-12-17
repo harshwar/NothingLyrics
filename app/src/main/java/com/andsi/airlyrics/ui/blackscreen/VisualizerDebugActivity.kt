@@ -58,7 +58,7 @@ class VisualizerDebugActivity : Activity() {
         }
 
         settings = VisualizerSettingsStore.load(this)
-            .copy(backgroundMode = VisualizerBackgroundMode.PROCEDURAL)
+            .let { if (it.backgroundMode == VisualizerBackgroundMode.OFF) it.copy(backgroundMode = VisualizerBackgroundMode.PROCEDURAL) else it }
 
         val density = resources.displayMetrics.density
         vizView = BlackScreenVisualizerView(this).apply {
@@ -129,6 +129,24 @@ class VisualizerDebugActivity : Activity() {
             vizView.reloadSettings(settings)
         }
         topRow.addView(colorChip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginEnd = (6 * density).toInt() })
+
+        lateinit var bgModeChip: TextView
+        bgModeChip = makeChip(settings.backgroundMode.displayName.uppercase(), settings.backgroundMode == VisualizerBackgroundMode.VINYL) {
+            val nextMode = when (settings.backgroundMode) {
+                VisualizerBackgroundMode.PROCEDURAL -> VisualizerBackgroundMode.VINYL
+                VisualizerBackgroundMode.VINYL -> VisualizerBackgroundMode.OFF
+                VisualizerBackgroundMode.OFF -> VisualizerBackgroundMode.PROCEDURAL
+            }
+            settings = settings.copy(backgroundMode = nextMode)
+            VisualizerSettingsStore.save(this, settings)
+            bgModeChip.text = nextMode.displayName.uppercase()
+            styleChip(bgModeChip, nextMode == VisualizerBackgroundMode.VINYL)
+            vizView.reloadSettings(settings)
+        }
+        topRow.addView(bgModeChip, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginEnd = (6 * density).toInt() })
