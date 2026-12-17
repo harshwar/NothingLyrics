@@ -97,10 +97,11 @@ internal class DotFieldVisualizer(
                     }
                 }
                 val v = min(1f, nv * 0.8f + rg * 0.55f)
-                val r = (0.7f + v * 1.8f) * scale
+                val colorWave = 0.5f + 0.5f * kotlin.math.sin(i * 0.19f + j * 0.15f - timeSec * 0.85f + rg * 1.4f)
+                val r = (0.75f + v * 1.75f) * scale
                 val sparkle = treble > 0.35f && nv > 0.84f && ((i * 31 + j * 17 + (timeSec * 8f).toInt()) % 19 == 0)
                 val isHot = if (palette.isAlbum) (v > 0.88f || sparkle) else (v > 0.95f || sparkle)
-                bucketRenderer.addDot(px, py, r, v, 0.06f + v * 0.6f, hot = isHot)
+                bucketRenderer.addDot(px, py, r, colorWave, 0.16f + v * 0.58f, hot = isHot)
             }
         }
 
@@ -113,7 +114,8 @@ internal class DotFieldVisualizer(
                 val px = lx * scaleX
                 val bgN = noise.n2(i * 0.15f - timeSec * 0.1f + noise.ox, j * 0.15f + noise.oy)
                 if (bgN > 0.45f) {
-                    bucketRenderer.addDot(px, py, 0.9f * scale, bgN, 0.14f * bgN, hot = false)
+                    val bgColorV = 0.5f + 0.5f * kotlin.math.sin(i * 0.14f - j * 0.12f + timeSec * 0.5f)
+                    bucketRenderer.addDot(px, py, 0.95f * scale, bgColorV, 0.22f * bgN, hot = false)
                 }
             }
         }

@@ -134,14 +134,14 @@ internal class FlowVisualizer(
                 val idx = (oldest + k) % maxTrailLen
                 val f = (k + 1f) / count.toFloat()
                 val isHead = k == count - 1
-                val colorV = (nv * 0.55f + f * 0.45f).coerceIn(0f, 1f)
+                val colorV = 0.5f + 0.5f * kotlin.math.sin(timeSec * 0.75f + i * 0.38f + f * 2.1f + nv * 1.5f)
                 val isHot = isHead && palette.isAlbum && (bass > 0.48f || i % 7 == 0)
                 bucketRenderer.addDot(
                     hx[base + idx] * scaleX,
                     hy[base + idx] * scaleY,
-                    (0.6f + f * 1.1f) * scale,
+                    (0.65f + f * 1.15f) * scale,
                     colorV,
-                    0.5f * f * lifeAlpha,
+                    (0.18f + 0.48f * f) * lifeAlpha,
                     hot = isHot
                 )
             }

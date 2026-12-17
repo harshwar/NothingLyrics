@@ -65,7 +65,7 @@ internal class TerrainVisualizer(
             val depthFrac = l / (lines - 1f)
             val y0 = 40f + depthFrac.pow(1.22f) * 98f
             val v = l / lines.toFloat()
-            val alpha = 0.12f + v * 0.45f
+            val alpha = 0.22f + v * 0.46f
             val radius = (1.1f + l * 0.06f) * scale
             val scrollSpeed = 0.5f * (0.4f + energy + mid * 0.35f)
 
@@ -84,8 +84,9 @@ internal class TerrainVisualizer(
                 val ly = y0 - h * edge * (14f + bass * 22f) + jitter
                 if (ly < minYPerCol[k]) {
                     minYPerCol[k] = ly
+                    val colorWave = 0.5f + 0.5f * sin(k * 0.12f - timeSec * 0.85f + l * 0.35f)
                     val isHot = palette.isAlbum && l >= lines - 3 && specBoost > 0.22f
-                    bucketRenderer.addDot(lx * scaleX, ly * scaleY, radius, v, alpha, hot = isHot)
+                    bucketRenderer.addDot(lx * scaleX, ly * scaleY, radius, colorWave, alpha, hot = isHot)
                 }
             }
         }
