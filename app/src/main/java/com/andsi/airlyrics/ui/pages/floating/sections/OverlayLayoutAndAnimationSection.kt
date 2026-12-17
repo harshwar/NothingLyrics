@@ -417,11 +417,15 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
                     if (!root.isAttachedToWindow) return@post
                     val info = check.getOrNull()
                     if (check.isFailure) {
+                        val msg = check.exceptionOrNull()?.message ?: "Unknown error"
+                        com.andsi.airlyrics.core.logging.AppLogStore.log("OTA", "Check failed: $msg")
                         updateBtn.text = checkLabel
-                        Toast.makeText(host, "Check failed: ${check.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(host, "Check failed: $msg", Toast.LENGTH_LONG).show()
                     } else if (info == null) {
+                        com.andsi.airlyrics.core.logging.AppLogStore.log("OTA", "Up to date (v${BuildConfig.VERSION_NAME})")
                         updateBtn.text = "UP TO DATE (v${BuildConfig.VERSION_NAME})"
                     } else {
+                        com.andsi.airlyrics.core.logging.AppLogStore.log("OTA", "Update found: v${info.versionName} (${info.versionCode})")
                         updateBtn.text = checkLabel
                         showLockedUpdateModal(host, root, info)
                     }
@@ -454,12 +458,21 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
     return root
 }
 
+private fun findHostActivity(context: Context): android.app.Activity? {
+    var cur: Context? = context
+    while (cur is android.content.ContextWrapper) {
+        if (cur is android.app.Activity) return cur
+        cur = cur.baseContext
+    }
+    return cur as? android.app.Activity
+}
+
 private fun showLockedUpdateModal(
     host: com.andsi.airlyrics.ui.model.FloatingUiHost,
     root: android.view.View,
     info: AppUpdateChecker.UpdateInfo
 ) {
-    val activity = (root.context as? android.app.Activity) ?: return
+    val activity = findHostActivity(root.context) ?: return
     if (activity.isFinishing || activity.isDestroyed) return
 
     val density = activity.resources.displayMetrics.density
