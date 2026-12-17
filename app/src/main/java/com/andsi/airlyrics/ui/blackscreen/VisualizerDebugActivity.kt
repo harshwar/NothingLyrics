@@ -1,0 +1,262 @@
+package com.andsi.airlyrics.ui.blackscreen
+
+import android.app.Activity
+import android.content.pm.ActivityInfo
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.andsi.airlyrics.design.visualizer.VisualizerBackgroundMode
+import com.andsi.airlyrics.design.visualizer.VisualizerColorMode
+import com.andsi.airlyrics.design.visualizer.VisualizerPattern
+import com.andsi.airlyrics.settings.store.VisualizerSettings
+import com.andsi.airlyrics.settings.store.VisualizerSettingsStore
+import com.andsi.airlyrics.ui.theme.NothingTypography
+import kotlin.random.Random
+
+/**
+ * C16: Visualizer debug screen for comparing Dot Field, Flow, and Terrain
+ * against the reference spec with live energy, seed, colour mode, FPS, and draw-time readout.
+ */
+class VisualizerDebugActivity : Activity() {
+    private lateinit var vizView: BlackScreenVisualizerView
+    private lateinit var statsText: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private var settings = VisualizerSettings()
+
+    private val statsRunnable = object : Runnable {
+        override fun run() {
+            if (::vizView.isInitialized && ::statsText.isInitialized) {
+                statsText.text = String.format(
+                    "DRAW %.2f ms | %d FPS | CAP %d%%",
+                    vizView.lastDrawTimeMs,
+                    settings.fpsCap,
+                    (settings.brightnessCap * 100).toInt()
+                )
+                handler.postDelayed(this, 400L)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
+        settings = VisualizerSettingsStore.load(this)
+            .copy(backgroundMode = VisualizerBackgroundMode.PROCEDURAL)
+
+        val density = resources.displayMetrics.density
+        vizView = BlackScreenVisualizerView(this).apply {
+            reloadSettings(settings)
+        }
+
+        statsText = TextView(this).apply {
+            textSize = 11f
+            setTextColor(0xFFCCCCCC.toInt())
+            typeface = NothingTypography.spaceMono(this@VisualizerDebugActivity)
+        }
+
+        val sampleLyric = TextView(this).apply {
+            text = "SAMPLE LYRIC DIMMING ZONE"
+            textSize = 26f
+            setTextColor(0xFFE5E5E5.toInt())
+            typeface = android.graphics.Typeface.create(
+                NothingTypography.geistSans(this@VisualizerDebugActivity),
+                900,
+                false
+            )
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding((32 * density).toInt(), 0, (32 * density).toInt(), 0)
+        }
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (12 * density).toInt()
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                cornerRadius = 18f * density
+                setColor(0xCC121212.toInt())
+                setStroke((1f * density).toInt().coerceAtLeast(1), 0x33FFFFFF)
+            }
+        }
+
+        // Row 1: Pattern chips + Reseed + Color Mode + Close
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val patternChips = mutableMapOf<VisualizerPattern, TextView>()
+        VisualizerPattern.entries.forEach { pat ->
+            val chip = makeChip(pat.displayName.uppercase(), pat == settings.pattern) {
+                settings = settings.copy(pattern = pat)
+                VisualizerSettingsStore.save(this, settings)
+                patternChips.forEach { (p, v) -> styleChip(v, p == settings.pattern) }
+                vizView.reloadSettings(settings)
+            }
+            patternChips[pat] = chip
+            topRow.addView(chip, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (6 * density).toInt() })
+        }
+
+        lateinit var colorChip: TextView
+        colorChip = makeChip(settings.colorMode.displayName.uppercase(), settings.colorMode == VisualizerColorMode.ALBUM) {
+            val nextColor = if (settings.colorMode == VisualizerColorMode.NOTHING) {
+                VisualizerColorMode.ALBUM
+            } else {
+                VisualizerColorMode.NOTHING
+            }
+            settings = settings.copy(colorMode = nextColor)
+            VisualizerSettingsStore.save(this, settings)
+            colorChip.text = nextColor.displayName.uppercase()
+            styleChip(colorChip, nextColor == VisualizerColorMode.ALBUM)
+            vizView.reloadSettings(settings)
+        }
+        topRow.addView(colorChip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginEnd = (6 * density).toInt() })
+
+        val reseedChip = makeChip("RESEED", false) {
+            vizView.setTrackSeed(Random.nextLong())
+        }
+        topRow.addView(reseedChip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginEnd = (6 * density).toInt() })
+
+        val closeChip = makeChip("CLOSE", false) { finish() }
+        topRow.addView(closeChip)
+        panel.addView(topRow)
+
+        // Row 2: Energy + Brightness + FPS sliders + Stats
+        val sliderRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (8 * density).toInt(), 0, 0)
+        }
+        sliderRow.addView(makeLabel("ENERGY"))
+        sliderRow.addView(SeekBar(this).apply {
+            max = 80
+            progress = ((settings.energy - 0.2f) * 100f).toInt().coerceIn(0, 80)
+            layoutParams = LinearLayout.LayoutParams((110 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnSeekBarChangeListener(simpleSeek { p ->
+                settings = settings.copy(energy = 0.2f + p / 100f)
+                VisualizerSettingsStore.save(this@VisualizerDebugActivity, settings)
+                vizView.reloadSettings(settings)
+            })
+        })
+        sliderRow.addView(makeLabel("CAP"))
+        sliderRow.addView(SeekBar(this).apply {
+            max = 50
+            progress = ((settings.brightnessCap - 0.2f) * 100f).toInt().coerceIn(0, 50)
+            layoutParams = LinearLayout.LayoutParams((100 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnSeekBarChangeListener(simpleSeek { p ->
+                settings = settings.copy(brightnessCap = 0.2f + p / 100f)
+                VisualizerSettingsStore.save(this@VisualizerDebugActivity, settings)
+                vizView.reloadSettings(settings)
+            })
+        })
+        sliderRow.addView(makeLabel("FPS"))
+        sliderRow.addView(SeekBar(this).apply {
+            max = 20
+            progress = (settings.fpsCap - 10).coerceIn(0, 20)
+            layoutParams = LinearLayout.LayoutParams((90 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnSeekBarChangeListener(simpleSeek { p ->
+                settings = settings.copy(fpsCap = 10 + p)
+                VisualizerSettingsStore.save(this@VisualizerDebugActivity, settings)
+                vizView.reloadSettings(settings)
+            })
+        })
+        sliderRow.addView(statsText, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = (10 * density).toInt() })
+        panel.addView(sliderRow)
+
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(vizView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            addView(sampleLyric, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            addView(panel, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            ).apply {
+                bottomMargin = (14 * density).toInt()
+            })
+        }
+        setContentView(root)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vizView.setVisualizerActive(true)
+        handler.post(statsRunnable)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        vizView.setVisualizerActive(false)
+        handler.removeCallbacks(statsRunnable)
+    }
+
+    private fun makeLabel(text: String): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 10f
+        setTextColor(0xFF999999.toInt())
+        typeface = NothingTypography.spaceMono(this@VisualizerDebugActivity)
+        setPadding((6 * resources.displayMetrics.density).toInt(), 0, (4 * resources.displayMetrics.density).toInt(), 0)
+    }
+
+    private fun makeChip(title: String, selected: Boolean, onClick: () -> Unit): TextView {
+        val density = resources.displayMetrics.density
+        return TextView(this).apply {
+            text = title
+            textSize = 10f
+            typeface = NothingTypography.spaceMono(this@VisualizerDebugActivity)
+            setPadding((9 * density).toInt(), (5 * density).toInt(), (9 * density).toInt(), (5 * density).toInt())
+            styleChip(this, selected)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun styleChip(view: TextView, selected: Boolean) {
+        val density = resources.displayMetrics.density
+        view.setTextColor(if (selected) Color.BLACK else 0xFFD8D8D8.toInt())
+        view.background = GradientDrawable().apply {
+            cornerRadius = 12f * density
+            setColor(if (selected) Color.WHITE else 0x26FFFFFF)
+        }
+    }
+
+    private fun simpleSeek(onChange: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+            if (fromUser) onChange(progress)
+        }
+        override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+        override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+    }
+}

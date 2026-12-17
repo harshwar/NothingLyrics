@@ -41,6 +41,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.TextViewCompat
 import com.andsi.airlyrics.design.theme.ThemeState
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
+import com.andsi.airlyrics.design.visualizer.VisualizerNoise
 import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
 import com.andsi.airlyrics.lyrics.romanization.RomanizationScript
@@ -64,6 +65,7 @@ import kotlin.random.Random
  */
 class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private lateinit var rootView: FrameLayout
+    private lateinit var visualizerView: BlackScreenVisualizerView
     private lateinit var contentGroup: LinearLayout
     private lateinit var currentLineView: TextView
     private lateinit var nextLineView: TextView
@@ -308,6 +310,21 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         }
         refreshTintChip()
 
+        val vizChip = TextView(this).apply {
+            text = "VIZ"
+            textSize = 11f
+            typeface = NothingTypography.spaceMono(this@BlackScreenLyricsActivity)
+            setTextColor(0xFFE0E0E0.toInt())
+            setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
+            background = GradientDrawable().apply {
+                cornerRadius = 14f * density
+                setColor(0x26FFFFFF)
+            }
+            setOnClickListener {
+                startActivity(Intent(this@BlackScreenLyricsActivity, VisualizerDebugActivity::class.java))
+            }
+        }
+
         val exitChip = TextView(this).apply {
             text = "EXIT"
             textSize = 11f
@@ -356,6 +373,12 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             ).apply {
                 marginStart = (10 * density).toInt()
             })
+            addView(vizChip, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (8 * density).toInt()
+            })
             addView(exitChip, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -387,8 +410,14 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             }
         })
 
+        visualizerView = BlackScreenVisualizerView(this)
+
         rootView = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
+            addView(visualizerView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            ))
             addView(contentGroup, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT,
@@ -468,12 +497,20 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         super.onResume()
         isPocketCovered = false
         contentGroup.visibility = View.VISIBLE
+        if (::visualizerView.isInitialized) {
+            visualizerView.reloadSettings()
+            visualizerView.setVisualizerActive(true)
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         proximitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         handler.postDelayed(pixelShiftRunnable, 45_000L)
         busJob?.cancel()
         busJob = activityScope.launch {
             BlackScreenLyricsBus.state.collectLatest { state ->
+                if (::visualizerView.isInitialized && state.song != null) {
+                    val s = state.song
+                    visualizerView.setTrackSeed(VisualizerNoise.trackSeed(s.title, s.artist, s.album, s.durationMs))
+                }
                 if (state.isLoadingLyrics && state.title.isNotBlank()) {
                     stopGapPulse()
                     lastDisplayedLyric = ""
@@ -510,6 +547,9 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         themeJob = activityScope.launch {
             ThemeStateHolder.state.collectLatest { theme ->
                 applyBlackScreenTheme(theme)
+                if (::visualizerView.isInitialized) {
+                    visualizerView.onThemeChanged(theme)
+                }
             }
         }
     }
@@ -700,6 +740,9 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
     override fun onPause() {
         super.onPause()
+        if (::visualizerView.isInitialized) {
+            visualizerView.setVisualizerActive(false)
+        }
         busJob?.cancel()
         busJob = null
         themeJob?.cancel()
