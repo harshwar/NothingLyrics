@@ -28,6 +28,7 @@ import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
 import com.andsi.airlyrics.lyrics.romanization.RomanizationScript
 import com.andsi.airlyrics.core.text.LyricsDisplayPolicy
 import com.andsi.airlyrics.settings.store.RomanizationDisplayMode
+import com.andsi.airlyrics.settings.store.RomanizationEngineMode
 import com.andsi.airlyrics.settings.store.RomanizationSettings
 import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus
 import kotlinx.coroutines.CoroutineScope
@@ -309,7 +310,10 @@ internal class FloatingLyricsRenderer(
         if (settings.displayMode == RomanizationDisplayMode.ORIGINAL) return
         val lines = currentPlainLines.map { it.text } + currentWordByWordLines.map { wordByWordOriginalText(it) }
         if (lines.isEmpty()) return
-        val options = RomanizationOptions(indicStyle = settings.indicStyle)
+        val options = RomanizationOptions(
+            indicStyle = settings.indicStyle,
+            useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT
+        )
         romanizationScope.launch {
             for (line in lines) {
                 if (line.isNotBlank()) RomanizationEngine.romanize(line, options)
@@ -359,7 +363,13 @@ internal class FloatingLyricsRenderer(
         if (settings.displayMode == RomanizationDisplayMode.ORIGINAL) return line
         val script = RomanizationEngine.detectScript(line)
         if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) return line
-        val rom = RomanizationEngine.romanize(line, RomanizationOptions(indicStyle = settings.indicStyle)).text
+        val rom = RomanizationEngine.romanize(
+            line,
+            RomanizationOptions(
+                indicStyle = settings.indicStyle,
+                useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT
+            )
+        ).text
         if (rom.isBlank() || rom == line) return line
         return when (settings.displayMode) {
             RomanizationDisplayMode.ORIGINAL -> line
@@ -374,7 +384,10 @@ internal class FloatingLyricsRenderer(
         val raw = text.toString()
         if (raw.isBlank()) return text
         val lines = raw.lines()
-        val options = RomanizationOptions(indicStyle = settings.indicStyle)
+        val options = RomanizationOptions(
+            indicStyle = settings.indicStyle,
+            useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT
+        )
         val secondaryColor = ThemeStateHolder.current().overlaySecondaryLine
         val sb = SpannableStringBuilder()
         var anyChanged = false
@@ -614,7 +627,13 @@ internal class FloatingLyricsRenderer(
         if (settings.displayMode == RomanizationDisplayMode.ORIGINAL) return null
         val script = RomanizationEngine.detectScript(line)
         if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) return null
-        val rom = RomanizationEngine.romanize(line, RomanizationOptions(indicStyle = settings.indicStyle)).text
+        val rom = RomanizationEngine.romanize(
+            line,
+            RomanizationOptions(
+                indicStyle = settings.indicStyle,
+                useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT
+            )
+        ).text
         return rom.takeIf { it.isNotBlank() && it != line }
     }
 

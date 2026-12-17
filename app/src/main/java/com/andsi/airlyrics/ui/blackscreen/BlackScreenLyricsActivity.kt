@@ -43,12 +43,14 @@ import com.andsi.airlyrics.design.theme.ThemeState
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.design.visualizer.VisualizerColorMode
 import com.andsi.airlyrics.design.visualizer.VisualizerNoise
+import com.andsi.airlyrics.lyrics.romanization.IndicXlitEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
 import com.andsi.airlyrics.lyrics.romanization.RomanizationScript
 import com.andsi.airlyrics.media.MediaNotificationListenerService
 import com.andsi.airlyrics.media.MediaSourceStore
 import com.andsi.airlyrics.settings.store.LyricsOffsetStore
+import com.andsi.airlyrics.settings.store.RomanizationEngineMode
 import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
 import com.andsi.airlyrics.settings.store.VisualizerSettingsStore
 import com.andsi.airlyrics.ui.theme.NothingTypography
@@ -499,6 +501,9 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         }
         setContentView(rootView)
         applyBlackScreenTheme(ThemeStateHolder.current())
+        activityScope.launch(Dispatchers.IO) {
+            IndicXlitEngine.init(this@BlackScreenLyricsActivity)
+        }
 
         sensorManager = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         proximitySensor = sensorManager?.getDefaultSensor(Sensor.TYPE_PROXIMITY)
@@ -750,8 +755,14 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         val resolved = if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) {
             firstLine
         } else {
-            val indicStyle = RomanizationSettingsStore.getIndicStyle(this)
-            RomanizationEngine.romanize(firstLine, RomanizationOptions(indicStyle = indicStyle)).text.ifBlank { firstLine }
+            val romSettings = RomanizationSettingsStore.getSettings(this)
+            RomanizationEngine.romanize(
+                firstLine,
+                RomanizationOptions(
+                    indicStyle = romSettings.indicStyle,
+                    useNeuralIndicXlit = romSettings.engineMode == RomanizationEngineMode.INDICXLIT
+                )
+            ).text.ifBlank { firstLine }
         }
         return resolved.uppercase(Locale.getDefault())
     }

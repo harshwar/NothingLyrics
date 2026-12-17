@@ -18,15 +18,29 @@ enum class RomanizationDisplayMode(val key: String) {
     }
 }
 
+enum class RomanizationEngineMode(val key: String) {
+    RULE_BASED("rule_based"),
+    INDICXLIT("indicxlit");
+
+    companion object {
+        val default: RomanizationEngineMode = INDICXLIT
+
+        fun fromKey(key: String?): RomanizationEngineMode =
+            entries.firstOrNull { it.key == key } ?: default
+    }
+}
+
 data class RomanizationSettings(
     val displayMode: RomanizationDisplayMode = RomanizationDisplayMode.default,
-    val indicStyle: IndicStyle = IndicStyle.CASUAL
+    val indicStyle: IndicStyle = IndicStyle.CASUAL,
+    val engineMode: RomanizationEngineMode = RomanizationEngineMode.default
 )
 
 object RomanizationSettingsStore {
     private const val PREFS_NAME = "romanization_settings"
     private const val KEY_DISPLAY_MODE = "romanization_display_mode"
     private const val KEY_INDIC_STYLE = "romanization_indic_style"
+    private const val KEY_ENGINE_MODE = "romanization_engine_mode"
 
     private fun store(context: Context) = prefs(context, PREFS_NAME)
 
@@ -53,8 +67,20 @@ object RomanizationSettingsStore {
         }
     }
 
+    fun getEngineMode(context: Context): RomanizationEngineMode {
+        val key = store(context).getString(KEY_ENGINE_MODE)
+        return RomanizationEngineMode.fromKey(key)
+    }
+
+    fun setEngineMode(context: Context, mode: RomanizationEngineMode) {
+        store(context).edit {
+            putString(KEY_ENGINE_MODE, mode.key)
+        }
+    }
+
     fun getSettings(context: Context): RomanizationSettings = RomanizationSettings(
         displayMode = getDisplayMode(context),
-        indicStyle = getIndicStyle(context)
+        indicStyle = getIndicStyle(context),
+        engineMode = getEngineMode(context)
     )
 }

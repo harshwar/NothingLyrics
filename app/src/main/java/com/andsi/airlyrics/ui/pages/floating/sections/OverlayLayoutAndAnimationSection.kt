@@ -13,6 +13,7 @@ import com.andsi.airlyrics.floating.InterludeStyle
 import com.andsi.airlyrics.floating.OverlayPreset
 import com.andsi.airlyrics.lyrics.romanization.IndicStyle
 import com.andsi.airlyrics.settings.store.RomanizationDisplayMode
+import com.andsi.airlyrics.settings.store.RomanizationEngineMode
 import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
 import com.andsi.airlyrics.settings.store.VisualizerSettingsStore
 import com.andsi.airlyrics.ui.blackscreen.VisualizerDebugActivity
@@ -136,6 +137,20 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
             selectedIndex = styles.indexOf(romSettings.indicStyle).coerceAtLeast(0)
         ) { idx ->
             RomanizationSettingsStore.setIndicStyle(host, styles[idx])
+            host.applyFloatingStyle(scope.style())
+        })
+
+        addView(spacer(host, 12))
+        addView(label(host, "TRANSLITERATION ENGINE", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val engines = listOf(RomanizationEngineMode.RULE_BASED, RomanizationEngineMode.INDICXLIT)
+        addView(nothingSegmentedControl(
+            host = host,
+            options = listOf("RULE-BASED", "INDICXLIT (NEURAL)"),
+            selectedIndex = engines.indexOf(romSettings.engineMode).coerceAtLeast(0)
+        ) { idx ->
+            RomanizationSettingsStore.setEngineMode(host, engines[idx])
             host.applyFloatingStyle(scope.style())
         })
     })

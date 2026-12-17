@@ -326,6 +326,9 @@ open class FloatingLyricsService : Service() {
             audioModeListener = listener
             runCatching { audioManager?.addOnModeChangedListener(mainExecutor, listener) }
         }
+        serviceScope.launch(Dispatchers.IO) {
+            com.andsi.airlyrics.lyrics.romanization.IndicXlitEngine.init(this@FloatingLyricsService)
+        }
         serviceScope.launch {
             ThemeStateHolder.state.collectLatest {
                 if (::windowController.isInitialized) {

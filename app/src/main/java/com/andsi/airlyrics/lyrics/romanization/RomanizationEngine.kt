@@ -33,7 +33,8 @@ data class RomanizationOptions(
     val diacritics: Boolean = true,
     val capitalization: CapitalizationMode = CapitalizationMode.AS_SOURCE,
     val japaneseParticlesAsPronounced: Boolean = true,
-    val languageHint: String? = null
+    val languageHint: String? = null,
+    val useNeuralIndicXlit: Boolean = false
 )
 
 data class RomanizationResult(
@@ -112,16 +113,36 @@ object RomanizationEngine {
             RomanizationScript.KOREAN -> romanizeKorean(text)
             RomanizationScript.JAPANESE -> romanizeJapanese(text, options.japaneseParticlesAsPronounced)
             RomanizationScript.CYRILLIC -> romanizeCyrillic(text, options.russianStyle)
-            RomanizationScript.DEVANAGARI -> romanizeIndic(text, DEVANAGARI_SPEC, options.indicStyle)
-            RomanizationScript.GURMUKHI -> romanizeIndic(text, GURMUKHI_SPEC, options.indicStyle)
-            RomanizationScript.GUJARATI -> romanizeIndic(text, GUJARATI_SPEC, options.indicStyle)
-            RomanizationScript.BENGALI -> romanizeIndic(text, BENGALI_SPEC, options.indicStyle)
-            RomanizationScript.TAMIL -> romanizeIndic(text, TAMIL_SPEC, options.indicStyle)
-            RomanizationScript.TELUGU -> romanizeIndic(text, TELUGU_SPEC, options.indicStyle)
-            RomanizationScript.KANNADA -> romanizeIndic(text, KANNADA_SPEC, options.indicStyle)
-            RomanizationScript.MALAYALAM -> romanizeIndic(text, MALAYALAM_SPEC, options.indicStyle)
-            RomanizationScript.ODIA -> romanizeIndic(text, ODIA_SPEC, options.indicStyle)
-            RomanizationScript.URDU -> romanizeUrdu(text, options.indicStyle)
+            RomanizationScript.DEVANAGARI -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, DEVANAGARI_SPEC, options.indicStyle)
+            }
+            RomanizationScript.GURMUKHI -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, GURMUKHI_SPEC, options.indicStyle)
+            }
+            RomanizationScript.GUJARATI -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, GUJARATI_SPEC, options.indicStyle)
+            }
+            RomanizationScript.BENGALI -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, BENGALI_SPEC, options.indicStyle)
+            }
+            RomanizationScript.TAMIL -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, TAMIL_SPEC, options.indicStyle)
+            }
+            RomanizationScript.TELUGU -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, TELUGU_SPEC, options.indicStyle)
+            }
+            RomanizationScript.KANNADA -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, KANNADA_SPEC, options.indicStyle)
+            }
+            RomanizationScript.MALAYALAM -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, MALAYALAM_SPEC, options.indicStyle)
+            }
+            RomanizationScript.ODIA -> neuralOrFallback(text, script, options) {
+                romanizeIndic(text, ODIA_SPEC, options.indicStyle)
+            }
+            RomanizationScript.URDU -> neuralOrFallback(text, script, options) {
+                romanizeUrdu(text, options.indicStyle)
+            }
             RomanizationScript.CHINESE -> romanizeChineseFallback(text)
             else -> text
         }
@@ -131,6 +152,18 @@ object RomanizationEngine {
             script == RomanizationScript.URDU ||
             (script == RomanizationScript.JAPANESE && text.any { it.code in 0x4E00..0x9FFF })
         return RomanizationResult(formatted, script, approximate = approx).also { cache.put(key, it) }
+    }
+
+    private inline fun neuralOrFallback(
+        text: String,
+        script: RomanizationScript,
+        options: RomanizationOptions,
+        fallback: () -> String
+    ): String {
+        if (options.useNeuralIndicXlit && IndicXlitEngine.isReady()) {
+            IndicXlitEngine.transliterateLine(text, script, options.languageHint)?.let { return it }
+        }
+        return fallback()
     }
 
     private fun romanizeKorean(text: String): String {
