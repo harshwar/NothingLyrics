@@ -10,6 +10,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.andsi.airlyrics.BuildConfig
 import com.andsi.airlyrics.design.visualizer.VisualizerBackgroundMode
 import com.andsi.airlyrics.design.visualizer.VisualizerPattern
 import com.andsi.airlyrics.floating.InterludeStyle
@@ -388,7 +389,8 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
         addView(spacer(host, 10))
         val appRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
         lateinit var updateBtn: TextView
-        updateBtn = nothingChip(host, "CHECK APP UPDATE", false) {
+        val checkLabel = "CHECK UPDATE (v${BuildConfig.VERSION_NAME})"
+        updateBtn = nothingChip(host, checkLabel, false) {
             if (AppUpdateChecker.getUrl(host).isBlank()) {
                 val input = EditText(host).apply { hint = "https://.../version.json" }
                 AlertDialog.Builder(host)
@@ -405,10 +407,10 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
                 root.post {
                     val info = check.getOrNull()
                     if (check.isFailure) {
-                        updateBtn.text = "CHECK APP UPDATE"
+                        updateBtn.text = checkLabel
                         Toast.makeText(host, "Check failed: ${check.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
                     } else if (info == null) {
-                        updateBtn.text = "UP TO DATE"
+                        updateBtn.text = "UP TO DATE (v${BuildConfig.VERSION_NAME})"
                     } else {
                         updateBtn.text = "DOWNLOADING v${info.versionName}"
                         Thread {
@@ -416,7 +418,7 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
                                 root.post { updateBtn.text = "UPDATE $pct%" }
                             }
                             root.post {
-                                updateBtn.text = "CHECK APP UPDATE"
+                                updateBtn.text = checkLabel
                                 if (dl.isFailure) {
                                     Toast.makeText(host, "Update failed: ${dl.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
                                 }
