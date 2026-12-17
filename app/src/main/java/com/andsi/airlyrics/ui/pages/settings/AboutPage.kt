@@ -23,6 +23,7 @@ import com.andsi.airlyrics.ui.components.enableSoftPressFeedback
 import com.andsi.airlyrics.ui.components.label
 import com.andsi.airlyrics.ui.components.normalText
 import com.andsi.airlyrics.ui.components.nothingDottedDivider
+import com.andsi.airlyrics.ui.components.showAirDialog
 import com.andsi.airlyrics.ui.components.playTinyPulse
 import com.andsi.airlyrics.ui.components.scroll
 import com.andsi.airlyrics.ui.components.secondaryActionButton
@@ -46,9 +47,16 @@ internal fun createAboutSettingsPage(activity: MainUiHost, animateChildren: Bool
     container.addView(settingsBackHeader(getString(R.string.ui_about)))
     container.addView(aboutHeader)
     container.addView(card(activity) {
-        addView(label(activity, "WHAT'S NEW IN V2.0", colorTextMuted))
-        addView(bigText(activity, "Nothing Lyrics v2.0"))
-        addView(normalText(activity, "• Album-art OKLab visualizers with continuous color flow\n• Adaptive motion from lyric pace, live BPM & energy drops\n• Black Screen volume control, pre-intro track card & LRC preview\n• 3x lyrics retry, pre-configured setup, locked OTA updater & battery optimizations"))
+        addView(label(activity, "RELEASE NOTES", colorTextMuted))
+        addView(bigText(activity, "Nothing Lyrics v${getAppVersionName()}"))
+        addView(normalText(activity, "See all new features and improvements added since v2.0."))
+        addView(secondaryActionButton(activity, "WHAT'S NEW") {
+            showAirDialog(
+                title = "WHAT'S NEW (SINCE v2.0)",
+                message = WHATS_NEW_SINCE_V2_TEXT,
+                scrollStateKey = "about.whats_new.scroll"
+            )
+        })
     })
     container.addView(card(activity) {
         addView(label(activity, "CREDITS & LICENSES", colorTextMuted))
@@ -207,3 +215,10 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
         addView(icon)
     }
 }
+
+private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0
+• Smart Album-Art Visualizers: OKLab color extraction with continuous wave flow, AMOLED black preservation, and Nothing Red + white fallback on B&W covers.
+• Adaptive Motion: Lyric transitions, ••• interlude pulse, and visualizer speed adapt to lyric pace, live audio BPM, and energy drops/breakdowns.
+• Black Screen Mode Upgrades: Volume slider & silent hardware volume keys, pre-intro album art & track card, display-cutout safe padding, and pocket/pause battery saving.
+• Lyrics & Reliability: 3-attempt automatic lyrics retry across all pre-selected providers, LRC file preview dialog, and atomic index/backup safety.
+• Pre-Configured Setup & OTA Updater: Ready-to-go defaults on install/update, quick startup permission setup, and locked modal OTA update progress."""
