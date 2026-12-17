@@ -41,6 +41,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.TextViewCompat
 import com.andsi.airlyrics.design.theme.ThemeState
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
+import com.andsi.airlyrics.design.visualizer.VisualizerColorMode
 import com.andsi.airlyrics.design.visualizer.VisualizerNoise
 import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
@@ -49,6 +50,7 @@ import com.andsi.airlyrics.media.MediaNotificationListenerService
 import com.andsi.airlyrics.media.MediaSourceStore
 import com.andsi.airlyrics.settings.store.LyricsOffsetStore
 import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
+import com.andsi.airlyrics.settings.store.VisualizerSettingsStore
 import com.andsi.airlyrics.ui.theme.NothingTypography
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +90,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private var themeJob: Job? = null
     private var currentBrightness = 0.2f
     private var albumTintEnabled = false
-    private var baseTextColor = 0xFFE8E8E8.toInt()
+    private var baseTextColor = Color.WHITE
     private var gapPulseAnimator: ValueAnimator? = null
     private var lastDisplayedLyric: String = ""
     private val hideFeedbackRunnable = Runnable {
@@ -135,7 +137,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
 
-        baseTextColor = intent.getIntExtra(EXTRA_TEXT_COLOR, 0xFFE8E8E8.toInt())
+        baseTextColor = intent.getIntExtra(EXTRA_TEXT_COLOR, Color.WHITE)
         val density = resources.displayMetrics.density
 
         contentGroup = LinearLayout(this).apply {
@@ -156,11 +158,10 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     text = initialLine
     setTextColor(baseTextColor)
 
-    typeface = Typeface.create(
-        NothingTypography.geistSans(this@BlackScreenLyricsActivity),
-        900,
-        false
-    )
+    typeface = Typeface.create(Typeface.SANS_SERIF, 900, false)
+    paint.isFakeBoldText = true
+    letterSpacing = -0.02f
+    setShadowLayer(4f * density, 0f, 0f, Color.BLACK)
 
     gravity = Gravity.START or Gravity.CENTER_VERTICAL
     textAlignment = View.TEXT_ALIGNMENT_VIEW_START
@@ -303,8 +304,15 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             setOnClickListener {
                 albumTintEnabled = !albumTintEnabled
                 prefs.edit().putBoolean(KEY_ALBUM_TINT, albumTintEnabled).apply()
+                VisualizerSettingsStore.update(this@BlackScreenLyricsActivity) { s ->
+                    s.copy(colorMode = if (albumTintEnabled) VisualizerColorMode.ALBUM else VisualizerColorMode.NOTHING)
+                }
                 refreshTintChip()
                 applyBlackScreenTheme(ThemeStateHolder.current())
+                if (::visualizerView.isInitialized) {
+                    visualizerView.reloadSettings()
+                }
+                showHudFeedback(if (albumTintEnabled) "THEME: ALBUM" else "THEME: NOTHING")
                 scheduleControlsAutoHide()
             }
         }
@@ -516,7 +524,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 if (state.isLoadingLyrics && state.title.isNotBlank()) {
                     stopGapPulse()
                     lastDisplayedLyric = ""
-                    currentLineView.visibility = View.GONE
+                    currentLineView.visibility = View.INVISIBLE
                     trackCardView.visibility = View.VISIBLE
                     trackTitleView.text = state.title.uppercase(Locale.getDefault())
                     trackArtistView.text = state.artist
@@ -529,9 +537,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                     }
                 } else {
                     trackCardView.visibility = View.GONE
-                    val wasGone = currentLineView.visibility != View.VISIBLE
                     currentLineView.visibility = View.VISIBLE
-                    if (wasGone) currentLineView.requestLayout()
                     if (state.currentLine.isNotBlank()) {
                         val formatted = formatBlackScreenLyric(state.currentLine)
                         updateBlackScreenLine(formatted)
@@ -569,15 +575,16 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             startGapPulse()
         } else {
             val density = resources.displayMetrics.density
-            currentLineView.alpha = 0.15f
-            currentLineView.translationY = 10f * density
+            currentLineView.alpha = 0.75f
+            currentLineView.translationY = 6f * density
             currentLineView.scaleX = 1f
             currentLineView.scaleY = 1f
             currentLineView.animate()
                 .alpha(1f)
                 .translationY(0f)
-                .setDuration(220L)
+                .setDuration(180L)
                 .setInterpolator(DecelerateInterpolator())
+                .withEndAction { currentLineView.alpha = 1f }
                 .start()
         }
     }
@@ -705,7 +712,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private fun refreshTintChip() {
         if (!::tintToggleChip.isInitialized) return
         val density = resources.displayMetrics.density
-        tintToggleChip.text = if (albumTintEnabled) "TINT ON" else "TINT OFF"
+        tintToggleChip.text = if (albumTintEnabled) "ALBUM" else "NOTHING"
         tintToggleChip.setTextColor(if (albumTintEnabled) Color.BLACK else 0xFFCCCCCC.toInt())
         tintToggleChip.background = GradientDrawable().apply {
             cornerRadius = 14f * density

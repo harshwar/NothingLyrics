@@ -50,6 +50,7 @@ enum class VisualizerColorMode(val key: String, val displayName: String) {
 data class VisualizerPalette(
     val a: Int,
     val b: Int,
+    val c: Int,
     val hot: Int,
     val ink: Int,
     val isAlbum: Boolean = false
@@ -58,6 +59,7 @@ data class VisualizerPalette(
         val NOTHING = VisualizerPalette(
             a = Color.WHITE,
             b = Color.WHITE,
+            c = Color.WHITE,
             hot = NothingPalette.RED,
             ink = Color.WHITE,
             isAlbum = false
@@ -69,8 +71,9 @@ data class VisualizerPalette(
             }
             return VisualizerPalette(
                 a = theme.accent,
-                b = theme.tertiaryAccent,
-                hot = theme.tertiaryAccent,
+                b = theme.secondaryAccent,
+                c = theme.tertiaryAccent,
+                hot = theme.accentText,
                 ink = theme.overlayActiveLyric,
                 isAlbum = true
             )
@@ -279,13 +282,13 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
     ) {
         val inLyric = lyricDimmingEnabled && lyricRect.contains(px, py)
         var alpha = if (hot) {
-            if (inLyric) 0.3f else 0.75f
+            if (inLyric) 0.25f else 0.78f
         } else {
             // Gentle AMOLED low-end lift while respecting brightnessCap
             val curved = wantedAlpha.coerceIn(0f, 1f).pow(0.88f)
             curved.coerceAtMost(brightnessCap)
         }
-        if (!hot && inLyric) alpha *= 0.3f
+        if (!hot && inLyric) alpha *= 0.20f
         alpha = (alpha * globalDimFactor).coerceIn(0f, 1f)
         if (alpha <= 0.015f) return
 
@@ -317,7 +320,12 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
             arr[idx * 2 + 1] = py
             counts[bucket] = idx + 1
 
-            val mixed = okLabMix(palette.a, palette.b, v.coerceIn(0f, 1f))
+            val clampedV = v.coerceIn(0f, 1f)
+            val mixed = if (clampedV < 0.5f) {
+                okLabMix(palette.a, palette.b, clampedV * 2f)
+            } else {
+                okLabMix(palette.b, palette.c, (clampedV - 0.5f) * 2f)
+            }
             bucketColorSumR[bucket] += Color.red(mixed).toFloat()
             bucketColorSumG[bucket] += Color.green(mixed).toFloat()
             bucketColorSumB[bucket] += Color.blue(mixed).toFloat()

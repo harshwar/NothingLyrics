@@ -89,7 +89,9 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
     ) {
         automaticOnlineLookupSuppressedSong = null
     }
-    val samePlayback = playbackLyricsKey == lastPlaybackLyricsKey
+    val sameSong = !currentMedia.isEmpty && currentMedia.toSongIdentity().matchesTitleAndArtist(song)
+    val samePlayback = playbackLyricsKey == lastPlaybackLyricsKey ||
+        (sameSong && autoHideState.lyricsAvailability == LyricsAvailability.AVAILABLE)
     val idArrived = media.spotifyTrackId != null && media.spotifyTrackId != lastLookupSpotifyTrackId
     val retryWithId = samePlayback && idArrived &&
         autoHideState.lyricsAvailability != LyricsAvailability.AVAILABLE &&

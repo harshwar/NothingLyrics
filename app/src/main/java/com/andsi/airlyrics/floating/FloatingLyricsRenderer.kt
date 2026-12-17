@@ -262,20 +262,29 @@ internal class FloatingLyricsRenderer(
         }
         val idx = LrcParser.findCurrentIndex(currentPlainLines, positionMs)
         if (idx != null && idx in currentPlainLines.indices) {
-            val current = applyRomanizationPlain(currentPlainLines[idx].text.trim())
-            val next = currentPlainLines.getOrNull(idx + 1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
-            BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+            val raw = currentPlainLines[idx].text.trim()
+            if (raw.isNotBlank()) {
+                val current = applyRomanizationPlain(raw)
+                val next = currentPlainLines.getOrNull(idx + 1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
+                BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+            }
         } else if (isWordByWordActive()) {
             val wIdx = findCurrentWordByWordIndex(positionMs) ?: if (currentWordByWordLines.isNotEmpty()) 0 else null
             if (wIdx != null && wIdx in currentWordByWordLines.indices) {
-                val current = applyRomanizationPlain(wordByWordOriginalText(currentWordByWordLines[wIdx]))
-                val next = currentWordByWordLines.getOrNull(wIdx + 1)?.let { applyRomanizationPlain(wordByWordOriginalText(it)) }.orEmpty()
-                BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+                val raw = wordByWordOriginalText(currentWordByWordLines[wIdx]).trim()
+                if (raw.isNotBlank()) {
+                    val current = applyRomanizationPlain(raw)
+                    val next = currentWordByWordLines.getOrNull(wIdx + 1)?.let { applyRomanizationPlain(wordByWordOriginalText(it)) }.orEmpty()
+                    BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+                }
             }
         } else if (currentPlainLines.isNotEmpty()) {
-            val current = applyRomanizationPlain(currentPlainLines[0].text.trim())
-            val next = currentPlainLines.getOrNull(1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
-            BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+            val raw = currentPlainLines[0].text.trim()
+            if (raw.isNotBlank()) {
+                val current = applyRomanizationPlain(raw)
+                val next = currentPlainLines.getOrNull(1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
+                BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+            }
         }
     }
 

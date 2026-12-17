@@ -92,7 +92,7 @@ internal class DotFieldVisualizer(
                 val v = min(1f, nv * 0.8f + rg * 0.55f)
                 val r = (0.7f + v * 1.8f) * scale
                 val sparkle = treble > 0.35f && nv > 0.84f && ((i * 31 + j * 17 + (timeSec * 8f).toInt()) % 19 == 0)
-                val isHot = !palette.isAlbum && (v > 0.95f || sparkle)
+                val isHot = if (palette.isAlbum) (v > 0.88f || sparkle) else (v > 0.95f || sparkle)
                 bucketRenderer.addDot(px, py, r, v, 0.06f + v * 0.6f, hot = isHot)
             }
         }
