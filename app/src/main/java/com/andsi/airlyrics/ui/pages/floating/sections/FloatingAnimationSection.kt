@@ -12,8 +12,14 @@ import android.graphics.Typeface
 import com.andsi.airlyrics.ui.components.AdaptiveLabelValueLayout
 import com.andsi.airlyrics.ui.components.actionButton
 import com.andsi.airlyrics.ui.components.beginFloatingPanelChange
+import com.andsi.airlyrics.ui.components.card
+import com.andsi.airlyrics.ui.components.label
+import com.andsi.airlyrics.ui.components.nothingChip
+import com.andsi.airlyrics.ui.components.nothingSectionHeader
+import com.andsi.airlyrics.ui.components.nothingSegmentedControl
 import com.andsi.airlyrics.ui.components.panelSwitch
 import com.andsi.airlyrics.ui.components.panelChoiceRow
+import com.andsi.airlyrics.ui.components.spacer
 import com.andsi.airlyrics.core.model.WordByWordAnimationMode
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.i18n.localizedLyricsSwitchAnimationTitle
@@ -33,124 +39,134 @@ import com.andsi.airlyrics.ui.pages.floating.openPanel
 import com.andsi.airlyrics.ui.pages.floating.openStylePanel
 import com.andsi.airlyrics.ui.theme.bindAppearance
 import com.andsi.airlyrics.ui.theme.colorDanger
+import com.andsi.airlyrics.ui.theme.colorTextMuted
 import com.andsi.airlyrics.ui.theme.colorTextStrong
 
 private const val LOW_INTERVAL_WARNING_SECONDS = 7
 
 internal fun FloatingPageScope.addAnimationSection(list: LinearLayout) = with(host) {
-    list.addView(floatingSectionTitle(getString(R.string.ui_animation)))
-    list.addView(
-        settingGrid(
-            trackedFloatingTile(
-                id = FloatingPanelId.ANIMATION,
-                title = getString(R.string.ui_switch_animation),
-                subtitle = localizedLyricsSwitchAnimationTitle(switchAnimationMode()),
-                iconRes = R.drawable.ic_air_lyrics,
-                onClick = { tile ->
-                    openPanel(tile, getString(R.string.ui_switch_animation), "") {
-                        addView(liveOptionGrid(
-                            LyricsSwitchAnimationMode.entries.map { mode ->
-                                KeyedOptionItem(
-                                    key = mode.key,
-                                    title = localizedLyricsSwitchAnimationTitle(mode),
-                                    selected = mode == switchAnimationMode(),
-                                    action = {
-                                        setLyricsSwitchAnimationMode(mode)
-                                        applyLyricsAnimationSettingsChanged()
-                                    }
-                                )
-                            }
-                        ))
-                    }
+    list.addView(nothingSectionHeader(host, getString(R.string.ui_animation).uppercase()))
+    list.addView(card(host) {
+        addView(label(host, "SWITCH ANIMATION", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val switchModes = LyricsSwitchAnimationMode.entries
+        addView(nothingSegmentedControl(
+            host = host,
+            options = switchModes.map { localizedLyricsSwitchAnimationTitle(it).uppercase() },
+            selectedIndex = switchModes.indexOf(switchAnimationMode()).coerceAtLeast(0)
+        ) { idx ->
+            setLyricsSwitchAnimationMode(switchModes[idx])
+            applyLyricsAnimationSettingsChanged()
+        })
+
+        addView(spacer(host, 12))
+        addView(label(host, "WORD-BY-WORD LYRICS", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        addView(nothingSegmentedControl(
+            host = host,
+            options = listOf("OFF", "ON"),
+            selectedIndex = if (wordByWordLyricsEnabled()) 1 else 0
+        ) { idx ->
+            setWordByWordLyricsEnabled(idx == 1)
+            applyLyricsDisplaySettingsChanged()
+        })
+
+        addView(spacer(host, 12))
+        addView(label(host, "CUSTOMIZE", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val actionRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+
+        val wordChip = nothingChip(host, "WORD OPTIONS", false) {}
+        wordChip.setOnClickListener {
+            openPanel(wordChip, getString(R.string.ui_word_by_word_lyrics), "") {
+                addWordAnimationControls(this)
+            }
+        }
+        panelOpeners[FloatingPanelId.WORD_BY_WORD] = { wordChip.performClick() }
+
+        val interludeChip = nothingChip(host, "INTERLUDE TIMING", false) {}
+        interludeChip.setOnClickListener {
+            openPanel(interludeChip, getString(R.string.ui_interlude_animation), "") {
+                addInterludeAnimationControls(this)
+            }
+        }
+        panelOpeners[FloatingPanelId.INTERLUDE_ANIMATION] = { interludeChip.performClick() }
+
+        val highlightChip = nothingChip(host, "HIGHLIGHT & GLOW", false) {}
+        highlightChip.setOnClickListener {
+            val navigation = FloatingPanelNavigation()
+            openStylePanel(
+                highlightChip,
+                getString(R.string.ui_highlight_effects),
+                navigation = navigation,
+                restoreDefaults = { current, defaults ->
+                    current.copy(
+                        wordByWordHighlightColor = AirColorUtils.withAlpha(
+                            defaults.wordByWordHighlightColor, Color.alpha(current.wordByWordHighlightColor)
+                        ),
+                        glow = defaults.glow
+                    )
                 }
-            ),
-            trackedFloatingTile(
-                id = FloatingPanelId.INTERLUDE_ANIMATION,
-                title = getString(R.string.ui_interlude_animation),
-                subtitle = interludeAnimationSubtitle(),
-                iconRes = R.drawable.ic_air_music_note,
-                onClick = { tile ->
-                    openPanel(tile, getString(R.string.ui_interlude_animation), "") {
-                        addInterludeAnimationControls(this)
-                    }
+            ) { edits ->
+                val glowControls = LinearLayout(host).apply {
+                    orientation = LinearLayout.VERTICAL
+                    visibility = if (style().glow.enabled) View.VISIBLE else View.GONE
                 }
-            ),
-            trackedFloatingTile(
-                id = FloatingPanelId.WORD_BY_WORD,
-                title = getString(R.string.ui_word_by_word_lyrics),
-                subtitle = wordByWordLyricsSubtitle(),
-                iconRes = R.drawable.ic_air_motion,
-                onClick = { tile ->
-                    openPanel(tile, getString(R.string.ui_word_by_word_lyrics), "") {
-                        addWordAnimationControls(this)
-                    }
+                val toggle = edits.toggle(
+                    title = getString(R.string.ui_glow),
+                    read = { it.glow.enabled },
+                    write = { enabled -> applyFloatingStyle(style().copy(glow = style().glow.copy(enabled = enabled))) }
+                ) { enabled, userChange ->
+                    if (userChange) glowControls.beginFloatingPanelChange()
+                    glowControls.visibility = if (enabled) View.VISIBLE else View.GONE
                 }
-            ),
-            trackedFloatingTile(
-                id = FloatingPanelId.HIGHLIGHT_COLOR,
-                title = getString(R.string.ui_highlight_effects),
-                subtitle = highlightEffectsSubtitle(),
-                iconRes = R.drawable.ic_air_highlight,
-                onClick = { tile ->
-                    val navigation = FloatingPanelNavigation()
-                    openStylePanel(
-                        tile,
-                        getString(R.string.ui_highlight_effects),
-                        navigation = navigation,
-                        restoreDefaults = { current, defaults ->
-                            current.copy(
-                                wordByWordHighlightColor = AirColorUtils.withAlpha(
-                                    defaults.wordByWordHighlightColor, Color.alpha(current.wordByWordHighlightColor)
-                                ),
-                                glow = defaults.glow
-                            )
-                        }
-                    ) { edits ->
-                        val glowControls = LinearLayout(host).apply {
-                            orientation = LinearLayout.VERTICAL
-                            visibility = if (style().glow.enabled) View.VISIBLE else View.GONE
-                        }
-                        val toggle = edits.toggle(
-                            title = getString(R.string.ui_glow),
-                            read = { it.glow.enabled },
-                            write = { enabled -> applyFloatingStyle(style().copy(glow = style().glow.copy(enabled = enabled))) }
-                        ) { enabled, userChange ->
-                            if (userChange) glowControls.beginFloatingPanelChange()
-                            glowControls.visibility = if (enabled) View.VISIBLE else View.GONE
-                        }
-                        glowControls.addView(edits.slider(
-                            title = getString(R.string.ui_glow_strength_short),
-                            read = { it.glow.strengthPercent },
-                            min = 0, max = 200, suffix = "%", step = 10, compact = true
-                        ) { current, value -> current.copy(glow = current.glow.copy(strengthPercent = value)) })
-                        glowControls.addView(edits.slider(
-                            title = getString(R.string.ui_glow_spread_short),
-                            read = { it.glow.spreadPercent },
-                            min = 50, max = 200, suffix = "%", step = 10, compact = true
-                        ) { current, value -> current.copy(glow = current.glow.copy(spreadPercent = value)) })
-                        val effects = LinearLayout(host).apply {
-                            orientation = LinearLayout.VERTICAL
-                            addView(toggle)
-                            addView(glowControls)
-                        }
-                        addView(FloatingColorPanelContent(
-                            host = host,
-                            navigation = navigation,
-                            edits = edits,
-                            colorLabel = R.string.ui_highlight_color,
-                            readColor = FloatingLyricsStyle::wordByWordHighlightColor,
-                            withColor = { style, color -> style.copy(wordByWordHighlightColor = color) },
-                            onColorChanged = { color ->
-                                applyFloatingWordByWordHighlightColor(color)
-                                refreshFloatingPreview()
-                            },
-                            additionalControls = effects
-                        ))
-                    }
+                glowControls.addView(edits.slider(
+                    title = getString(R.string.ui_glow_strength_short),
+                    read = { it.glow.strengthPercent },
+                    min = 0, max = 200, suffix = "%", step = 10, compact = true
+                ) { current, value -> current.copy(glow = current.glow.copy(strengthPercent = value)) })
+                glowControls.addView(edits.slider(
+                    title = getString(R.string.ui_glow_spread_short),
+                    read = { it.glow.spreadPercent },
+                    min = 50, max = 200, suffix = "%", step = 10, compact = true
+                ) { current, value -> current.copy(glow = current.glow.copy(spreadPercent = value)) })
+                val effects = LinearLayout(host).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(toggle)
+                    addView(glowControls)
                 }
-            )
-        )
-    )
+                addView(FloatingColorPanelContent(
+                    host = host,
+                    navigation = navigation,
+                    edits = edits,
+                    colorLabel = R.string.ui_highlight_color,
+                    readColor = FloatingLyricsStyle::wordByWordHighlightColor,
+                    withColor = { style, color -> style.copy(wordByWordHighlightColor = color) },
+                    onColorChanged = { color ->
+                        applyFloatingWordByWordHighlightColor(color)
+                        refreshFloatingPreview()
+                    },
+                    additionalControls = effects
+                ))
+            }
+        }
+        panelOpeners[FloatingPanelId.HIGHLIGHT_COLOR] = { highlightChip.performClick() }
+
+        listOf(wordChip, interludeChip, highlightChip).forEachIndexed { idx, chip ->
+            val lp = LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { if (idx > 0) marginStart = host.dp(8) }
+            actionRow.addView(chip, lp)
+        }
+        addView(android.widget.HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(actionRow)
+        })
+    })
 }
 
 private fun FloatingPageScope.addWordAnimationControls(panel: LinearLayout) = with(host) {

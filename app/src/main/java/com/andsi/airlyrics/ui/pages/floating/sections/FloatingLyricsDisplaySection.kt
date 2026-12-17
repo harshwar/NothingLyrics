@@ -31,8 +31,14 @@ import com.andsi.airlyrics.ui.components.AdaptiveLabelValueLayout
 import com.andsi.airlyrics.ui.components.actionButton
 import com.andsi.airlyrics.ui.components.airIconView
 import com.andsi.airlyrics.ui.components.beginFloatingPanelChange
+import com.andsi.airlyrics.ui.components.card
+import com.andsi.airlyrics.ui.components.label
+import com.andsi.airlyrics.ui.components.nothingChip
+import com.andsi.airlyrics.ui.components.nothingSectionHeader
+import com.andsi.airlyrics.ui.components.nothingSegmentedControl
 import com.andsi.airlyrics.ui.components.normalText
 import com.andsi.airlyrics.ui.components.panelResetButton
+import com.andsi.airlyrics.ui.components.spacer
 import com.andsi.airlyrics.ui.model.KeyedOptionItem
 import com.andsi.airlyrics.ui.model.MainUiHost
 import com.andsi.airlyrics.ui.pages.floating.FloatingPageScope
@@ -49,83 +55,84 @@ import java.text.NumberFormat
 import kotlin.math.abs
 
 internal fun FloatingPageScope.addLyricsDisplaySection(list: LinearLayout) = with(host) {
-    list.addView(floatingSectionTitle(getString(R.string.ui_lyrics_display)))
-    list.addView(
-        settingGrid(
-            trackedFloatingTile(
-                id = FloatingPanelId.CONTENT,
-                title = getString(R.string.ui_content),
-                subtitle = localizedLyricsContentModeTitle(contentDisplayMode()) + " · " +
-                    localizedScriptPreferenceTitle(scriptPreference()),
-                iconRes = R.drawable.ic_air_subtitles,
-                onClick = { tile ->
-                    openPanel(tile, getString(R.string.ui_content), "") {
-                        addContentControls(this)
-                    }
-                }
-            ),
-            trackedFloatingTile(
-                id = FloatingPanelId.LINE_RANGE,
-                title = getString(R.string.ui_line_range),
-                subtitle = localizedLyricsLineModeTitle(lineDisplayMode()),
-                iconRes = R.drawable.ic_air_line_spacing,
-                onClick = { tile ->
-                    openPanel(tile, getString(R.string.ui_line_range), "") {
-                        addView(liveOptionGrid(
-                            LyricsLineDisplayMode.entries.map { mode ->
-                                KeyedOptionItem(
-                                    key = mode.key,
-                                    title = localizedLyricsLineModeTitle(mode),
-                                    selected = mode == lineDisplayMode(),
-                                    createIllustration = { button -> lineRangeIllustration(mode, button) },
-                                    action = {
-                                        setLyricsLineDisplayMode(mode)
-                                        applyLyricsDisplaySettingsChanged()
-                                    }
-                                )
-                            },
-                            comfortableLines = 3
-                        ))
-                    }
-                }
-            ),
-            trackedFloatingTile(
-                id = FloatingPanelId.ALIGNMENT,
-                title = getString(R.string.ui_text_alignment),
-                subtitle = localizedGravityTitle(style().gravity),
-                iconRes = R.drawable.ic_air_align_center,
-                onClick = { tile ->
-                    openPanel(tile, getString(R.string.ui_text_alignment), "") {
-                        addView(liveOptionGrid(listOf(
-                            KeyedOptionItem("left", getString(R.string.ui_left), style().gravity == (Gravity.START or Gravity.CENTER_VERTICAL)) {
-                                applyFloatingGravity(Gravity.START or Gravity.CENTER_VERTICAL)
-                                refreshFloatingPreview()
-                            },
-                            KeyedOptionItem("center", getString(R.string.ui_center), style().gravity == Gravity.CENTER) {
-                                applyFloatingGravity(Gravity.CENTER)
-                                refreshFloatingPreview()
-                            },
-                            KeyedOptionItem("right", getString(R.string.ui_right), style().gravity == (Gravity.END or Gravity.CENTER_VERTICAL)) {
-                                applyFloatingGravity(Gravity.END or Gravity.CENTER_VERTICAL)
-                                refreshFloatingPreview()
-                            }
-                        )))
-                    }
-                }
-            ),
-            trackedFloatingTile(
-                id = FloatingPanelId.OFFSET,
-                title = getString(R.string.ui_lyrics_offset),
-                subtitle = currentLyricsOffsetSummary(),
-                iconRes = R.drawable.ic_air_sync_alt,
-                onClick = { tile ->
-                    openPanel(tile, getString(R.string.ui_lyrics_offset), "") {
-                        addOffsetControls(this)
-                    }
-                }
-            )
+    list.addView(nothingSectionHeader(host, getString(R.string.ui_lyrics_display).uppercase()))
+    list.addView(card(host) {
+        addView(label(host, "LINE MODE", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val lineModes = LyricsLineDisplayMode.entries
+        var currentLineMode = lineDisplayMode()
+        val lineRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        val lineChips = mutableMapOf<LyricsLineDisplayMode, TextView>()
+        lineModes.forEachIndexed { idx, mode ->
+            val chip = nothingChip(host, localizedLyricsLineModeTitle(mode).uppercase(), mode == currentLineMode) {
+                currentLineMode = mode
+                lineChips.forEach { (m, view) -> view.isSelected = (m == currentLineMode) }
+                host.appearance.refresh()
+                setLyricsLineDisplayMode(mode)
+                applyLyricsDisplaySettingsChanged()
+            }
+            val lp = LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { if (idx > 0) marginStart = host.dp(8) }
+            lineChips[mode] = chip
+            lineRow.addView(chip, lp)
+        }
+        addView(android.widget.HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(lineRow)
+        })
+
+        addView(spacer(host, 12))
+        addView(label(host, "ALIGNMENT", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val gravities = listOf(
+            Gravity.START or Gravity.CENTER_VERTICAL,
+            Gravity.CENTER,
+            Gravity.END or Gravity.CENTER_VERTICAL
         )
-    )
+        addView(nothingSegmentedControl(
+            host = host,
+            options = listOf("LEFT", "CENTER", "RIGHT"),
+            selectedIndex = gravities.indexOf(style().gravity).let { if (it >= 0) it else 1 }
+        ) { idx ->
+            applyFloatingGravity(gravities[idx])
+            refreshFloatingPreview()
+        })
+
+        addView(spacer(host, 12))
+        addView(label(host, "MORE OPTIONS", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val moreRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        val contentChip = nothingChip(host, "CONTENT & SCRIPT", false) {}
+        contentChip.setOnClickListener {
+            openPanel(contentChip, getString(R.string.ui_content), "") {
+                addContentControls(this)
+            }
+        }
+        panelOpeners[FloatingPanelId.CONTENT] = { contentChip.performClick() }
+
+        val offsetChip = nothingChip(host, "LYRICS OFFSET", false) {}
+        offsetChip.setOnClickListener {
+            openPanel(offsetChip, getString(R.string.ui_lyrics_offset), "") {
+                addOffsetControls(this)
+            }
+        }
+        panelOpeners[FloatingPanelId.OFFSET] = { offsetChip.performClick() }
+
+        moreRow.addView(contentChip)
+        moreRow.addView(offsetChip, LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = host.dp(8) })
+        addView(android.widget.HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(moreRow)
+        })
+    })
 }
 
 private fun FloatingPageScope.addContentControls(content: LinearLayout) = with(host) {
