@@ -161,7 +161,7 @@ private fun collectImportParts(wordByWordLrc: String): WordByWordImportParts {
     val translationCandidates = mutableListOf<TimedTextSegment>()
 
     wordByWordLrc.lineSequence().forEach { rawLine ->
-        val line = rawLine.trim()
+        val line = rawLine.removePrefix("\uFEFF").trim()
         if (line.isBlank()) return@forEach
 
         parseMetadataLine(line)?.let {

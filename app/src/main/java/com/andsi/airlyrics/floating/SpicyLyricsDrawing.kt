@@ -113,6 +113,7 @@ internal class SpicyLyricsDrawing(private val view: FloatingLyricsTextView) {
         spans = emptyArray()
         runs = emptyList()
         lastPosition = null
+        lastFrame = 0L
     }
 
     private fun clearInkMasks() {
@@ -136,6 +137,7 @@ internal class SpicyLyricsDrawing(private val view: FloatingLyricsTextView) {
             if (span.haloOnly && !view.lyricsGlowStyle.enabled) continue
             val start = text.getSpanStart(span)
             val end = text.getSpanEnd(span)
+            if (start !in 0..<end) continue
             if ((layout.getLineForOffset(start)..layout.getLineForOffset((end - 1).coerceAtLeast(start))).any {
                 it >= maxLines || layout.getEllipsisCount(it) > 0
             }) continue

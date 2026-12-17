@@ -235,6 +235,7 @@ class LyricsSourcesSheet : DialogFragment() {
 
     private fun finishDismiss() {
         if (::morph.isInitialized) morph.dispose()
+        if (!isAdded) return
         if (parentFragmentManager.isStateSaved) super.dismissAllowingStateLoss() else super.dismiss()
     }
 

@@ -129,7 +129,7 @@ object CurrentMediaReader {
             title = title,
             artist = artist,
             album = metadata.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty(),
-            durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION),
+            durationMs = metadata.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0L),
             isPlaying = state?.state == PlaybackState.STATE_PLAYING,
             positionMs = estimatedPositionMs(state),
             snapshotSequence = MediaSnapshotSequencer.next(),

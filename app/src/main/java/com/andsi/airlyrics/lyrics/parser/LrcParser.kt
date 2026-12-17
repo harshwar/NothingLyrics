@@ -693,5 +693,5 @@ private fun formatTimeTag(timeMs: Long): String {
     val minutes = timeMs / 60_000L
     val seconds = (timeMs % 60_000L) / 1_000L
     val centiseconds = (timeMs % 1_000L) / 10L
-    return "%02d:%02d.%02d".format(minutes, seconds, centiseconds)
+    return "%02d:%02d.%02d".format(java.util.Locale.ROOT, minutes, seconds, centiseconds)
 }

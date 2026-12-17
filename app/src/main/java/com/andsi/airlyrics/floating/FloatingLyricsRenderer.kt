@@ -201,6 +201,8 @@ internal class FloatingLyricsRenderer(
     fun show(text: () -> String) = showStyled(text)
 
     fun showStyled(text: () -> CharSequence) {
+        introHoldUntilMs = 0L
+        introHoldCard = null
         setLyricsAccess(null)
         clearTimeline()
         currentMessage = text
@@ -1263,6 +1265,13 @@ internal class FloatingLyricsRenderer(
         view.scaleX = 1f
         view.scaleY = 1f
         (view as? LyricsTextAnimationTarget)?.cancelLyricsTextAnimation()
+        verticalStripProvider()?.let { strip ->
+            strip.animate().cancel()
+            strip.alpha = 1f
+            strip.translationX = 0f
+            strip.scaleX = 1f
+            strip.scaleY = 1f
+        }
     }
 
     private fun setTextAnimationAlpha(view: TextView, alpha: Float) {

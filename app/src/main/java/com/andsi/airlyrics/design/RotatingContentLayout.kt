@@ -94,7 +94,7 @@ internal open class RotatingContentLayout(private val content: View) : ViewGroup
             else -> {
                 val radians = Math.toRadians(angle.toDouble())
                 cosine = abs(cos(radians))
-                sine = sin(radians)
+                sine = abs(sin(radians))
             }
         }
         val rotatedWidth = (width * cosine) + (height * sine)

@@ -89,6 +89,7 @@ internal class AppearanceTransition(private val host: MainUiHost) {
             ThemeStateHolder.state.collectLatest { state ->
                 val next = AppearanceFrame.resolve(host, state)
                 if (next != frame) {
+                    cancel()
                     frame = next
                     destination = next
                     refresh()
@@ -142,7 +143,7 @@ internal class AppearanceTransition(private val host: MainUiHost) {
     }
 
     fun refresh() {
-        bindings.keys.forEach { view ->
+        bindings.keys.toList().forEach { view ->
             if (view.isAttachedToWindow) {
                 @Suppress("UNCHECKED_CAST")
                 val update = view.getTag(R.id.appearance_color_binding) as? (View) -> Unit

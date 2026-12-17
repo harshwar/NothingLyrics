@@ -121,9 +121,12 @@ object KugouLyricsProvider : LyricsProvider {
             inflater.setInput(xored)
             val out = ByteArrayOutputStream()
             val buf = ByteArray(4096)
+            val maxBytes = 2 * 1024 * 1024
             while (!inflater.finished()) {
+                if (inflater.needsDictionary()) return null
                 val count = inflater.inflate(buf)
                 if (count == 0 && inflater.needsInput()) break
+                if (out.size() + count > maxBytes) return null
                 if (count > 0) out.write(buf, 0, count)
             }
             out.toString(Charsets.UTF_8.name()).removePrefix("\uFEFF")
@@ -178,6 +181,6 @@ object KugouLyricsProvider : LyricsProvider {
         val minutes = totalMs / 60_000L
         val seconds = (totalMs % 60_000L) / 1000L
         val millis = totalMs % 1000L
-        return String.format("[%02d:%02d.%03d]", minutes, seconds, millis)
+        return String.format(java.util.Locale.ROOT, "[%02d:%02d.%03d]", minutes, seconds, millis)
     }
 }

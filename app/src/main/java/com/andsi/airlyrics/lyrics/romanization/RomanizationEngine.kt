@@ -107,11 +107,20 @@ object RomanizationEngine {
         if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) {
             return RomanizationResult(text, script)
         }
-        val neuralResult = if (options.useNeuralIndicXlit && IndicXlitEngine.isReady()) {
+        val useNeural = options.useNeuralIndicXlit && IndicXlitEngine.isReady()
+        val optHash = options.copy(allowNeuralInference = true).hashCode()
+        if (useNeural) {
+            val neuralKey = sha256("$text|$optHash|$script|neural")
+            cache.get(neuralKey)?.let { return it }
+        }
+        val rulesKey = sha256("$text|$optHash|$script|rules")
+        if (!useNeural) {
+            cache.get(rulesKey)?.let { return it }
+        }
+        val neuralResult = if (useNeural) {
             IndicXlitEngine.transliterateLine(text, script, options.languageHint, options.allowNeuralInference)
         } else null
-        val engineModeTag = if (neuralResult != null) "neural" else "rules"
-        val key = sha256("$text|${options.copy(allowNeuralInference = true).hashCode()}|$script|$engineModeTag")
+        val key = if (neuralResult != null) sha256("$text|$optHash|$script|neural") else rulesKey
         cache.get(key)?.let { return it }
 
         val raw = when (script) {

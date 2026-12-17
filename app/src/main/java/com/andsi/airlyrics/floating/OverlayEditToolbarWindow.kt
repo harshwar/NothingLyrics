@@ -105,8 +105,8 @@ internal class OverlayEditToolbarWindow(
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - lastX).toInt()
                     val dy = (event.rawY - lastY).toInt()
-                    lastX = event.rawX
-                    lastY = event.rawY
+                    lastX += dx
+                    lastY += dy
                     if (dx != 0 || dy != 0) onMoveBy(dx, dy)
                     true
                 }
@@ -245,7 +245,7 @@ internal class OverlayEditToolbarWindow(
         } else {
             runCatching { windowManager.updateViewLayout(rootContainer, params) }
         }
-        resetTimeout()
+        if (attached) resetTimeout()
     }
 
     fun resetTimeout() {

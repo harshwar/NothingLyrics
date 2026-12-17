@@ -6,7 +6,7 @@ interface LyricsProvider {
     @Suppress("SameReturnValue")
     val supportsWordTiming: Boolean get() = false
     @Suppress("SameReturnValue")
-    val continueOnFailure: Boolean get() = false
+    val continueOnFailure: Boolean get() = true
 
     fun cached(request: LyricsLookupRequest): LyricsProviderResult? = null
 

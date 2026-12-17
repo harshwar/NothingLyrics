@@ -41,7 +41,7 @@ internal fun showLyricsFilePreviewDialog(
     offsetMs: Long = 0L,
     sourceLabel: String? = null,
     fallbackFileName: String? = null
-) = with(activity) {
+): Unit = with(activity) {
     val pad = dp(AirUiTokens.Space.Xl)
     val root = LinearLayout(activity).apply {
         orientation = LinearLayout.VERTICAL
@@ -142,6 +142,10 @@ internal fun showLyricsFilePreviewDialog(
         .create()
     dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
     closeBtn.setOnClickListener { dialog.dismiss() }
+    val hostActivity = activity.activity
+    if (hostActivity.isFinishing || hostActivity.isDestroyed) return@with
+    activity.interactionUi.register(dialog, dialog::dismiss)
+    dialog.setOnDismissListener { activity.interactionUi.forget(dialog) }
     dialog.show()
 
     val mainHandler = Handler(Looper.getMainLooper())
@@ -152,7 +156,7 @@ internal fun showLyricsFilePreviewDialog(
         val formattedWbw = if (wordLines.isNotEmpty()) formatWordByWordPreview(wordLines) else null
 
         mainHandler.post {
-            if (!dialog.isShowing) return@post
+            if (hostActivity.isFinishing || hostActivity.isDestroyed || !dialog.isShowing) return@post
 
             val hasPlain = !plainText.isNullOrBlank()
             val hasWbw = !formattedWbw.isNullOrBlank()

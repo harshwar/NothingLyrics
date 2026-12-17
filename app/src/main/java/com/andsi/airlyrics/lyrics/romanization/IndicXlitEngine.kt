@@ -96,16 +96,21 @@ object IndicXlitEngine {
                 val dir = File(appCtx.filesDir, MODEL_DIR)
                 loadVocab(File(dir, VOCAB_FILE))
                 val env = OrtEnvironment.getEnvironment()
-                val opts = OrtSession.SessionOptions().apply {
+                ortEnv = env
+                OrtSession.SessionOptions().apply {
                     setIntraOpNumThreads(2)
                     setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                }.use { opts ->
+                    encoderSession = env.createSession(File(dir, ENCODER_FILE).absolutePath, opts)
+                    decoderSession = env.createSession(File(dir, DECODER_FILE).absolutePath, opts)
                 }
-                ortEnv = env
-                encoderSession = env.createSession(File(dir, ENCODER_FILE).absolutePath, opts)
-                decoderSession = env.createSession(File(dir, DECODER_FILE).absolutePath, opts)
                 initFailed = false
                 initialized = true
             }.onFailure {
+                runCatching { encoderSession?.close() }
+                runCatching { decoderSession?.close() }
+                encoderSession = null
+                decoderSession = null
                 initFailed = true
             }
         }
@@ -308,11 +313,10 @@ object IndicXlitEngine {
         }
         if (!allowInference) return null
 
-        val env = ortEnv ?: return null
-        val enc = encoderSession ?: return null
-        val dec = decoderSession ?: return null
-
-        val result = synchronized(inferenceLock) {
+        val result = synchronized(lock) {
+            val env = ortEnv ?: return@synchronized null
+            val enc = encoderSession ?: return@synchronized null
+            val dec = decoderSession ?: return@synchronized null
             runCatching {
                 val tagId = srcVocab[langTag] ?: return@runCatching null
                 val tokenIds = ArrayList<Long>(word.length + 2)
@@ -324,10 +328,9 @@ object IndicXlitEngine {
 
                 val srcLen = tokenIds.size.toLong()
                 val srcArr = LongArray(tokenIds.size) { tokenIds[it] }
-                val srcTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(srcArr), longArrayOf(1L, srcLen))
-
-                val encOutputs = enc.run(mapOf("src" to srcTensor))
-                srcTensor.close()
+                val encOutputs = OnnxTensor.createTensor(env, LongBuffer.wrap(srcArr), longArrayOf(1L, srcLen)).use { srcTensor ->
+                    enc.run(mapOf("src" to srcTensor))
+                }
 
                 val crossK = encOutputs.get("cross_k").get() as OnnxTensor
                 val crossV = encOutputs.get("cross_v").get() as OnnxTensor
@@ -340,51 +343,57 @@ object IndicXlitEngine {
                 val decoded = StringBuilder(word.length * 2)
                 try {
                     for (step in 0 until maxSteps) {
-                        val tokenTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(curToken)), longArrayOf(1L, 1L))
-                        val posTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(step.toLong())), longArrayOf(1L))
-
-                        val decInputs = mapOf(
-                            "token" to tokenTensor,
-                            "pos" to posTensor,
-                            "self_k" to selfK,
-                            "self_v" to selfV,
-                            "cross_k" to crossK,
-                            "cross_v" to crossV
-                        )
-                        val decOut = dec.run(decInputs)
-                        tokenTensor.close()
-                        posTensor.close()
-
-                        val logpTensor = decOut.get("logp").get() as OnnxTensor
-                        val logp = logpTensor.floatBuffer
+                        var tokenTensor: OnnxTensor? = null
+                        var posTensor: OnnxTensor? = null
+                        var decOut: OrtSession.Result? = null
                         var bestId = 2
-                        var bestScore = Float.NEGATIVE_INFINITY
-                        val vocabSize = logp.remaining()
-                        for (i in 0 until vocabSize) {
-                            val score = logp.get()
-                            if (i == EOS_ID.toInt() && step == 0) continue
-                            val sym = tgtVocab.getOrNull(i)
-                            val isAllowed = i == EOS_ID.toInt() || (sym != null && sym.length == 1 && sym[0] in 'a'..'z')
-                            if (isAllowed && score > bestScore) {
-                                bestScore = score
-                                bestId = i
+                        try {
+                            tokenTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(curToken)), longArrayOf(1L, 1L))
+                            posTensor = OnnxTensor.createTensor(env, LongBuffer.wrap(longArrayOf(step.toLong())), longArrayOf(1L))
+
+                            val decInputs = mapOf(
+                                "token" to tokenTensor,
+                                "pos" to posTensor,
+                                "self_k" to selfK,
+                                "self_v" to selfV,
+                                "cross_k" to crossK,
+                                "cross_v" to crossV
+                            )
+                            decOut = dec.run(decInputs)
+
+                            val logpTensor = decOut.get("logp").get() as OnnxTensor
+                            val logp = logpTensor.floatBuffer
+                            var bestScore = Float.NEGATIVE_INFINITY
+                            val vocabSize = logp.remaining()
+                            for (i in 0 until vocabSize) {
+                                val score = logp.get()
+                                if (i == EOS_ID.toInt() && step == 0) continue
+                                val sym = tgtVocab.getOrNull(i)
+                                val isAllowed = i == EOS_ID.toInt() || (sym != null && sym.length == 1 && sym[0] in 'a'..'z')
+                                if (isAllowed && score > bestScore) {
+                                    bestScore = score
+                                    bestId = i
+                                }
                             }
+
+                            val nextK = decOut.get("new_k").get() as OnnxTensor
+                            val nextV = decOut.get("new_v").get() as OnnxTensor
+                            val kBuf = nextK.floatBuffer
+                            val kShape = nextK.info.shape
+                            val kCopy = FloatArray(kBuf.remaining()).also { kBuf.get(it) }
+                            val vBuf = nextV.floatBuffer
+                            val vShape = nextV.info.shape
+                            val vCopy = FloatArray(vBuf.remaining()).also { vBuf.get(it) }
+
+                            selfK.close()
+                            selfV.close()
+                            selfK = OnnxTensor.createTensor(env, FloatBuffer.wrap(kCopy), kShape)
+                            selfV = OnnxTensor.createTensor(env, FloatBuffer.wrap(vCopy), vShape)
+                        } finally {
+                            runCatching { tokenTensor?.close() }
+                            runCatching { posTensor?.close() }
+                            runCatching { decOut?.close() }
                         }
-
-                        val nextK = decOut.get("new_k").get() as OnnxTensor
-                        val nextV = decOut.get("new_v").get() as OnnxTensor
-                        selfK.close()
-                        selfV.close()
-                        val kBuf = nextK.floatBuffer
-                        val kShape = nextK.info.shape
-                        val kCopy = FloatArray(kBuf.remaining()).also { kBuf.get(it) }
-                        val vBuf = nextV.floatBuffer
-                        val vShape = nextV.info.shape
-                        val vCopy = FloatArray(vBuf.remaining()).also { vBuf.get(it) }
-                        decOut.close()
-
-                        selfK = OnnxTensor.createTensor(env, FloatBuffer.wrap(kCopy), kShape)
-                        selfV = OnnxTensor.createTensor(env, FloatBuffer.wrap(vCopy), vShape)
 
                         if (bestId.toLong() == EOS_ID || bestId.toLong() == BOS_ID) break
                         val sym = tgtVocab.getOrNull(bestId)
@@ -413,9 +422,11 @@ object IndicXlitEngine {
         val prefs = diskCache ?: return
         if (pendingDiskWrites.isEmpty()) return
         val snapshot = pendingDiskWrites.toMap()
-        pendingDiskWrites.clear()
         prefs.edit().apply {
-            snapshot.forEach { (k, v) -> putString(k, v) }
+            snapshot.forEach { (k, v) ->
+                putString(k, v)
+                pendingDiskWrites.remove(k, v)
+            }
             apply()
         }
     }

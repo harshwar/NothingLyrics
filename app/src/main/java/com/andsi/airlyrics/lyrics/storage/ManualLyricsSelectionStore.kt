@@ -66,8 +66,10 @@ internal object ManualLyricsSelectionStore {
                         ?.takeIf { digest(it) == ref.optString("digest") }
                 } else null
                 val payload = json?.let { JSONObject(it) }
-                Selection(LyricsProviderResult("local", "Local lyrics", if (local.isUntimed) "" else payload?.optString("originalLrc") ?: lyricsText,
-                    translatedLrc = payload?.optString("translatedLrc")?.takeIf { it.isNotEmpty() },
+                val origLrc = payload?.takeUnless { it.isNull("originalLrc") }?.optString("originalLrc")
+                val transLrc = payload?.takeUnless { it.isNull("translatedLrc") }?.optString("translatedLrc")?.takeIf { it.isNotEmpty() }
+                Selection(LyricsProviderResult("local", "Local lyrics", if (local.isUntimed) "" else origLrc ?: lyricsText,
+                    translatedLrc = transLrc,
                     wordByWordLines = json?.let { WordByWordLyricsJsonCodec.parseWordByWordLinesJson(it) }.orEmpty(),
                     matchedTitle = song.title, matchedArtist = song.artist, matchedAlbum = song.album,
                     matchedDurationMs = song.durationMs, manualLocal = true, selectedManually = true,

@@ -45,8 +45,8 @@ object OtaDictionaryManager {
 
     fun syncNow(context: Context): Result<Int> = runCatching {
         val url = getUrl(context)
-        require(url.startsWith("http://") || url.startsWith("https://")) {
-            "Set a valid OTA dictionary URL first"
+        require(url.startsWith("https://")) {
+            "Set a valid HTTPS OTA dictionary URL first"
         }
         val body = httpGetText(url)
         val json = JSONObject(body)
@@ -101,8 +101,8 @@ object AppUpdateChecker {
 
     fun checkForUpdate(context: Context): Result<UpdateInfo?> = runCatching {
         val url = getUrl(context)
-        require(url.startsWith("http://") || url.startsWith("https://")) {
-            "Set a valid update manifest URL first"
+        require(url.startsWith("https://")) {
+            "Set a valid HTTPS update manifest URL first"
         }
         val sep = if ('?' in url) '&' else '?'
         val json = JSONObject(httpGetText("$url${sep}t=${System.currentTimeMillis()}"))
@@ -122,6 +122,11 @@ object AppUpdateChecker {
         info: UpdateInfo,
         onProgress: (Int) -> Unit
     ): Result<Unit> = runCatching {
+        require(info.apkUrl.startsWith("https://")) { "Update APK URL must use HTTPS" }
+        val expectedSha = info.sha256.trim()
+        require(expectedSha.length == 64 && expectedSha.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+            "Missing or invalid APK SHA-256 checksum"
+        }
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         val tmp = File(updatesDir, "update.apk.tmp")
         val out = File(updatesDir, "update.apk")
@@ -151,10 +156,8 @@ object AppUpdateChecker {
             conn.disconnect()
         }
 
-        if (info.sha256.isNotBlank()) {
-            val actual = sha256(tmp)
-            check(actual.equals(info.sha256, ignoreCase = true)) { "APK SHA-256 mismatch" }
-        }
+        val actual = sha256(tmp)
+        check(actual.equals(expectedSha, ignoreCase = true)) { "APK SHA-256 mismatch" }
         if (out.exists()) out.delete()
         check(tmp.renameTo(out))
         val archiveInfo = context.packageManager.getPackageArchiveInfo(out.absolutePath, 0)

@@ -160,6 +160,8 @@ internal class MainGraph(
     private var overlayPermissionHintShown = false
 
     fun onCreate() {
+        com.andsi.airlyrics.settings.store.VisualizerSettingsStore.ensurePreconfiguredDefaults(activity)
+        com.andsi.airlyrics.settings.store.LyricsSettingsStore.ensurePreconfiguredDefaults(activity)
         mediaSourceController.autoSelectSourceOnceIfNeeded()
         viewModel.refreshForegroundState()
         uiHost.applySystemBarsTheme()
@@ -172,7 +174,7 @@ internal class MainGraph(
         uiHost.observeEditorSession()
         uiHost.observeBatchLyricsSession()
         uiHost.contentContainer?.post {
-            if (!destroyed) restoreInteractionWindows()
+            if (!destroyed && !activity.isFinishing && !activity.isDestroyed) restoreInteractionWindows()
         }
     }
 

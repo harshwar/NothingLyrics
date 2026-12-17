@@ -330,7 +330,17 @@ object AlbumColourEngine {
     }
 
     fun extract(bitmap: Bitmap): ColourExtractionResult? {
-        val scaled = downscale(bitmap, 128)
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val swBitmap = if (bitmap.config == Bitmap.Config.HARDWARE) {
+            runCatching { bitmap.copy(Bitmap.Config.ARGB_8888, false) }.getOrNull() ?: return null
+        } else {
+            bitmap
+        }
+        val scaled = downscale(swBitmap, 128)
+        if (swBitmap !== bitmap && swBitmap !== scaled) {
+            swBitmap.recycle()
+        }
+        if (scaled.isRecycled) return null
         val hash = hashBitmap(scaled)
         cache.get(hash)?.let { return it }
 

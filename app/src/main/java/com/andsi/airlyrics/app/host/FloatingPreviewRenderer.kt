@@ -223,7 +223,7 @@ internal class FloatingPreviewPlaybackClock(
     }
 
     fun position(): Long {
-        if (!visible) return 0L
+        if (!visible || cycleMs <= 0L) return 0L
         val elapsed = (uptime() - started).coerceAtLeast(0L)
         val position = if (shouldRepeat()) elapsed % cycleMs else elapsed.coerceAtMost(cycleMs - 1)
         return position.coerceAtMost(holdAtMs)

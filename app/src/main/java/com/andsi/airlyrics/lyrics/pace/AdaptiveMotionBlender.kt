@@ -12,8 +12,8 @@ object AdaptiveMotionBlender {
     const val HIGH_PHASE_CONFIDENCE = 0.75f
 
     fun blendPace(lyricPace: Float, bpm: Float, confidence: Float): Float {
-        val lp = lyricPace.coerceIn(0f, 1f)
-        if (confidence < MIN_AUDIO_CONFIDENCE || bpm !in 60f..180f) {
+        val lp = if (lyricPace.isFinite()) lyricPace.coerceIn(0f, 1f) else 0.5f
+        if (!bpm.isFinite() || !confidence.isFinite() || confidence < MIN_AUDIO_CONFIDENCE || bpm !in 60f..180f) {
             return lp
         }
         val audioPace = ((bpm - 60f) / 120f).coerceIn(0f, 1f)
@@ -32,19 +32,19 @@ object AdaptiveMotionBlender {
         strength: Float
     ): Long {
         val baseline = 1100L
-        if (!adaptiveEnabled || strength <= 0f) return baseline
+        val safeStrength = if (strength.isFinite()) strength.coerceIn(0f, 1f) else 0f
+        if (!adaptiveEnabled || safeStrength <= 0f) return baseline
 
-        val target = if (confidence >= MIN_AUDIO_CONFIDENCE && bpm in 60f..180f) {
+        val target = if (confidence.isFinite() && bpm.isFinite() && confidence >= MIN_AUDIO_CONFIDENCE && bpm in 60f..180f) {
             var period = 60_000f / bpm
             while (period < 500f) period *= 2f
             while (period > 1400f) period /= 2f
             period.roundToLong().coerceIn(500L, 1400L)
         } else {
-            val p = blendedPace.coerceIn(0f, 1f)
+            val p = if (blendedPace.isFinite()) blendedPace.coerceIn(0f, 1f) else 0.5f
             (1350f - p * 800f).roundToLong().coerceIn(500L, 1400L)
         }
-        val s = strength.coerceIn(0f, 1f)
-        return (baseline + (target - baseline) * s).roundToLong().coerceIn(500L, 1400L)
+        return (baseline + (target - baseline) * safeStrength).roundToLong().coerceIn(500L, 1400L)
     }
 
     /**
@@ -57,8 +57,10 @@ object AdaptiveMotionBlender {
         reducedMotionActive: Boolean
     ): Float {
         if (reducedMotionActive) return 0.7f
-        if (!adaptiveEnabled || strength <= 0f) return 1.0f
-        val raw = 0.7f + blendedPace.coerceIn(0f, 1f) * 0.7f
-        return (1f + (raw - 1f) * strength.coerceIn(0f, 1f)).coerceIn(0.7f, 1.4f)
+        val safeStrength = if (strength.isFinite()) strength.coerceIn(0f, 1f) else 0f
+        if (!adaptiveEnabled || safeStrength <= 0f) return 1.0f
+        val safePace = if (blendedPace.isFinite()) blendedPace.coerceIn(0f, 1f) else 0.5f
+        val raw = 0.7f + safePace * 0.7f
+        return (1f + (raw - 1f) * safeStrength).coerceIn(0.7f, 1.4f)
     }
 }

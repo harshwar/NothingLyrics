@@ -231,6 +231,7 @@ internal object QrcCrypto {
             val out = ByteArrayOutputStream()
             val buf = ByteArray(4096)
             while (!inflater.finished()) {
+                if (inflater.needsDictionary()) return null
                 val count = inflater.inflate(buf)
                 if (count == 0 && inflater.needsInput()) break
                 if (out.size() + count > maxBytes) return null

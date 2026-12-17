@@ -141,11 +141,7 @@ private class AirAnimatedDialog(
             .setInterpolator(AccelerateInterpolator())
             .withLayer()
             .withEndAction {
-                // Activity recreation can detach the window while this animation
-                // is running. Android has already removed the dialog in that case.
-                if (window?.decorView?.isAttachedToWindow == true) {
-                    super.dismiss()
-                }
+                runCatching { super.dismiss() }
             }
             .start()
     }
@@ -304,6 +300,8 @@ private fun Context.presentAirDialog(
 
     val panel = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
+        isClickable = true
+        isFocusable = false
         setPadding(dp(AirUiTokens.Space.DialogH), dp(AirUiTokens.Space.DialogTop), dp(AirUiTokens.Space.DialogH), dp(AirUiTokens.Space.DialogBottom))
         background = GradientDrawable().apply {
             cornerRadius = dp(32).toFloat()
@@ -515,6 +513,7 @@ private fun Context.presentAirDialog(
         interactionUi.forget(dialog)
         dialog.notifyDismissed()
     }
+    if (activity.isFinishing || activity.isDestroyed) return dialog
     dialog.show()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         unregisterBack = anchoredMotion?.registerBack(dialog)

@@ -118,15 +118,15 @@ internal object LyricsFileStore {
         if (treeUri != null) {
             val root = DocumentFile.fromTreeUri(context, treeUri) ?: return null
             root.findFile(lyricsTextFileName)?.let { file ->
-                return context.contentResolver.openInputStream(file.uri)
-                    ?.bufferedReader()
-                    ?.use { it.readText() }
+                return readBoundedText(context.contentResolver.openInputStream(file.uri))
             }
             return null
         }
 
         val rootFile = File(LyricsStoragePaths.fallbackLyricsDir(context), lyricsTextFileName)
-        if (rootFile.isFile) return rootFile.readText()
+        if (rootFile.isFile && rootFile.length() <= MAX_STORED_LYRICS_BYTES) {
+            return readBoundedText(rootFile.inputStream())
+        }
 
         return null
     }
@@ -156,19 +156,37 @@ internal object LyricsFileStore {
 
     fun readManagedLyrics(context: Context, relativeFile: String): String? {
         val fileName = relativeFile.substringAfterLast('/')
+        if (fileName.isBlank() || fileName == "." || fileName == "..") return null
         val treeUri = LyricsStoragePaths.getLyricsDirUri(context)
 
         if (treeUri != null) {
             val file = LyricsStoragePaths.managedDocumentDir(context)?.findFile(fileName) ?: return null
-            return context.contentResolver.openInputStream(file.uri)
-                ?.bufferedReader()
-                ?.use { it.readText() }
+            return readBoundedText(context.contentResolver.openInputStream(file.uri))
         }
 
         val file = File(LyricsStoragePaths.fallbackManagedLyricsDir(context), fileName)
-        if (!file.exists()) return null
-        return file.readText()
+        if (!file.isFile || file.length() > MAX_STORED_LYRICS_BYTES) return null
+        return readBoundedText(file.inputStream())
     }
+
+    private fun readBoundedText(stream: java.io.InputStream?): String? {
+        if (stream == null) return null
+        return stream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                total += n
+                if (total > MAX_STORED_LYRICS_BYTES) return null
+                out.write(buf, 0, n)
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
+    }
+
+    private const val MAX_STORED_LYRICS_BYTES = 30L * 1024L * 1024L
 
     fun managedLyricsExists(context: Context, relativeFile: String): Boolean {
         val fileName = relativeFile.substringAfterLast('/')

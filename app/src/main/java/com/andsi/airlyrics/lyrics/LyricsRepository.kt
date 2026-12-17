@@ -346,7 +346,11 @@ internal class LyricsRepositoryEngine(
             val prefetch = preloaded[source]
             val started = timeSource.markNow()
             val result = try {
-                (prefetch?.result ?: provider.fetch(request)).getOrThrow()
+                if (prefetch != null) {
+                    prefetch.result.getOrThrow()
+                } else {
+                    fetchWithRetry(provider, request)
+                }
             } catch (error: Throwable) {
                 request.cancellationToken?.throwIfCancellationRequested()
                 if (error is CancellationException) {
@@ -397,6 +401,37 @@ internal class LyricsRepositoryEngine(
         textFallback?.let { return it }
         lookupError?.let { throw it }
         return null
+    }
+
+    private fun fetchWithRetry(
+        provider: LyricsProvider,
+        request: LyricsLookupRequest
+    ): LyricsProviderResult? {
+        val backoffMs = longArrayOf(250L, 600L)
+        var lastError: Throwable? = null
+        for (attempt in 1..3) {
+            request.cancellationToken?.throwIfCancellationRequested()
+            val outcome = provider.fetch(request)
+            if (outcome.isSuccess) return outcome.getOrNull()
+            val err = outcome.exceptionOrNull() ?: break
+            request.cancellationToken?.throwIfCancellationRequested()
+            if (err is CancellationException) throw err
+            lastError = err
+            val transient = err is java.io.IOException ||
+                (err is LyricsLookupException && (
+                    err.errorType == LyricsLookupErrorType.NetworkError ||
+                        err.errorType == LyricsLookupErrorType.RateLimited ||
+                        err.errorType == LyricsLookupErrorType.HttpError
+                    ))
+            if (!transient || attempt >= 3) break
+            try {
+                Thread.sleep(backoffMs[(attempt - 1).coerceAtMost(backoffMs.lastIndex)])
+            } catch (ie: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw CancellationException("Interrupted during retry backoff").initCause(ie)
+            }
+        }
+        throw (lastError ?: IllegalStateException("Lyrics fetch failed"))
     }
 
     private fun attachLocalWordByWordLyricsIfAvailable(

@@ -84,6 +84,10 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private lateinit var controlsBar: LinearLayout
     private lateinit var brightnessSeekBar: SeekBar
     private lateinit var brightnessLabel: TextView
+    private lateinit var volumeSeekBar: SeekBar
+    private lateinit var volumeLabel: TextView
+    private var audioManager: android.media.AudioManager? = null
+    private var volumeObserver: android.database.ContentObserver? = null
     private lateinit var tintToggleChip: TextView
     private lateinit var hudFeedbackPill: TextView
     private val handler = Handler(Looper.getMainLooper())
@@ -184,7 +188,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
     layoutParams = LinearLayout.LayoutParams(
         LinearLayout.LayoutParams.MATCH_PARENT,
-        LinearLayout.LayoutParams.MATCH_PARENT
+        0,
+        1f
     )
 
     TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
@@ -367,9 +372,57 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             }
         }
 
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+        val maxVol = (audioManager?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
+        val curVol = (audioManager?.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) ?: 0).coerceIn(0, maxVol)
+
+        volumeLabel = TextView(this).apply {
+            text = "VOL"
+            textSize = 11f
+            typeface = NothingTypography.spaceMono(this@BlackScreenLyricsActivity)
+            setTextColor(0xFFB0B0B0.toInt())
+            setPadding((8 * density).toInt(), 0, (4 * density).toInt(), 0)
+        }
+
+        volumeSeekBar = SeekBar(this).apply {
+            max = maxVol
+            progress = curVol
+            layoutParams = LinearLayout.LayoutParams((110 * density).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        audioManager?.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, progress, 0)
+                        val pct = ((progress.toFloat() / maxVol) * 100f).toInt().coerceIn(0, 100)
+                        showHudFeedback(if (progress == 0) "VOLUME MUTED" else "VOLUME $pct%")
+                        scheduleControlsAutoHide()
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {
+                    handler.removeCallbacks(hideControlsRunnable)
+                }
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                    scheduleControlsAutoHide()
+                }
+            })
+        }
+
+        val volObserver = object : android.database.ContentObserver(handler) {
+            override fun onChange(selfChange: Boolean) {
+                syncVolumeSlider()
+            }
+        }
+        volumeObserver = volObserver
+        runCatching {
+            contentResolver.registerContentObserver(
+                android.provider.Settings.System.CONTENT_URI,
+                true,
+                volObserver
+            )
+        }
+
         controlsBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             isClickable = true
             isFocusable = true
             visibility = View.GONE
@@ -382,26 +435,34 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 setColor(0xCC141414.toInt())
                 setStroke((1f * density).toInt().coerceAtLeast(1), 0x33FFFFFF)
             }
-            addView(brightnessLabel)
-            addView(brightnessSeekBar)
-            addView(tintToggleChip, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = (10 * density).toInt()
-            })
-            addView(vizChip, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = (8 * density).toInt()
-            })
-            addView(exitChip, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                marginStart = (8 * density).toInt()
-            })
+            val slidersRow = LinearLayout(this@BlackScreenLyricsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(brightnessLabel)
+                addView(brightnessSeekBar)
+                addView(volumeLabel)
+                addView(volumeSeekBar)
+            }
+            val chipsRow = LinearLayout(this@BlackScreenLyricsActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (6 * density).toInt(), 0, 0)
+                addView(tintToggleChip)
+                addView(vizChip, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = (8 * density).toInt()
+                })
+                addView(exitChip, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginStart = (8 * density).toInt()
+                })
+            }
+            addView(slidersRow)
+            addView(chipsRow)
         }
 
         var swipeStartY = 0f
@@ -504,6 +565,26 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             }
         }
         setContentView(rootView)
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootView) { _, insets ->
+            val cutout = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout())
+            val hPad = (32 * density).toInt()
+            val vPad = (24 * density).toInt()
+            contentGroup.setPadding(
+                hPad + cutout.left,
+                vPad + cutout.top,
+                hPad + cutout.right,
+                vPad + cutout.bottom
+            )
+            (hudFeedbackPill.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.topMargin = (20 * density).toInt() + cutout.top
+                hudFeedbackPill.layoutParams = lp
+            }
+            (controlsBar.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.bottomMargin = (20 * density).toInt() + cutout.bottom
+                controlsBar.layoutParams = lp
+            }
+            insets
+        }
         applyBlackScreenTheme(ThemeStateHolder.current())
         activityScope.launch(Dispatchers.IO) {
             IndicXlitEngine.init(this@BlackScreenLyricsActivity)
@@ -866,7 +947,39 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         }
     }
 
+    private fun syncVolumeSlider() {
+        val am = audioManager ?: return
+        if (!::volumeSeekBar.isInitialized) return
+        val maxVol = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val curVol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+        volumeSeekBar.max = maxVol
+        volumeSeekBar.progress = curVol
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean {
+        val am = audioManager
+        if (am != null && (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            val dir = if (keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP) {
+                android.media.AudioManager.ADJUST_RAISE
+            } else {
+                android.media.AudioManager.ADJUST_LOWER
+            }
+            am.adjustStreamVolume(android.media.AudioManager.STREAM_MUSIC, dir, 0)
+            syncVolumeSlider()
+            val maxVol = am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+            val curVol = am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).coerceIn(0, maxVol)
+            val pct = ((curVol.toFloat() / maxVol) * 100f).toInt().coerceIn(0, 100)
+            showHudFeedback(if (curVol == 0) "VOLUME MUTED" else "VOLUME $pct%")
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onDestroy() {
+        volumeObserver?.let { obs ->
+            runCatching { contentResolver.unregisterContentObserver(obs) }
+        }
+        volumeObserver = null
         activityScope.cancel()
         super.onDestroy()
     }

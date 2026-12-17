@@ -41,12 +41,12 @@ object VisualizerSettingsStore {
         return VisualizerSettings(
             backgroundMode = VisualizerBackgroundMode.fromKey(p.getString(KEY_BG_MODE)),
             pattern = VisualizerPattern.fromKey(p.getString(KEY_PATTERN)),
-            colorMode = VisualizerColorMode.fromKey(p.getString(KEY_COLOR_MODE)),
+            colorMode = p.getString(KEY_COLOR_MODE)?.let { VisualizerColorMode.fromKey(it) } ?: VisualizerColorMode.ALBUM,
             energy = p.getFloat(KEY_ENERGY, 0.6f).coerceIn(0.2f, 1.0f),
             brightnessCap = p.getFloat(KEY_BRIGHTNESS_CAP, 0.5f).coerceIn(0.2f, 0.7f),
             fpsCap = p.getInt(KEY_FPS_CAP, 20).coerceIn(10, 30),
             lyricDimming = p.getBoolean(KEY_LYRIC_DIMMING, false),
-            audioReactive = p.getBoolean(KEY_AUDIO_REACTIVE, false),
+            audioReactive = p.getBoolean(KEY_AUDIO_REACTIVE, true),
             audioDelayMs = p.getInt(KEY_AUDIO_DELAY_MS, 0).coerceIn(-200, 200),
             adaptiveMotionEnabled = p.getBoolean(KEY_ADAPTIVE_MOTION_ENABLED, true),
             adaptiveMotionStrength = p.getFloat(KEY_ADAPTIVE_MOTION_STRENGTH, 1.0f).coerceIn(0f, 1f)
@@ -66,6 +66,20 @@ object VisualizerSettingsStore {
             putInt(KEY_AUDIO_DELAY_MS, next.audioDelayMs.coerceIn(-200, 200))
             putBoolean(KEY_ADAPTIVE_MOTION_ENABLED, next.adaptiveMotionEnabled)
             putFloat(KEY_ADAPTIVE_MOTION_STRENGTH, next.adaptiveMotionStrength.coerceIn(0f, 1f))
+        }
+    }
+
+    fun ensurePreconfiguredDefaults(context: Context) {
+        val p = store(context)
+        if (p.getInt("preconfig_version", 0) >= 1) return
+        val current = load(context)
+        p.edit {
+            if (!p.contains(KEY_COLOR_MODE)) putString(KEY_COLOR_MODE, VisualizerColorMode.ALBUM.key)
+            if (!p.contains(KEY_AUDIO_REACTIVE)) putBoolean(KEY_AUDIO_REACTIVE, true)
+            if (!p.contains(KEY_ADAPTIVE_MOTION_ENABLED)) putBoolean(KEY_ADAPTIVE_MOTION_ENABLED, true)
+            if (!p.contains(KEY_ADAPTIVE_MOTION_STRENGTH)) putFloat(KEY_ADAPTIVE_MOTION_STRENGTH, 1.0f)
+            if (!p.contains(KEY_FPS_CAP)) putInt(KEY_FPS_CAP, current.fpsCap)
+            putInt("preconfig_version", 1)
         }
     }
 

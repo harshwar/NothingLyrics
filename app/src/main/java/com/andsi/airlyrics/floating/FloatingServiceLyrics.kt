@@ -243,7 +243,7 @@ private fun cachedTrackArtDrawable(
     radiusPx: Float
 ): BitmapDrawable {
     val existing = cachedArtDrawable
-    if (existing != null && cachedArtSizePx == sizePx && cachedArtSourceRef?.get() === source) {
+    if (existing != null && !existing.bitmap.isRecycled && cachedArtSizePx == sizePx && cachedArtSourceRef?.get() === source) {
         return existing
     }
     val rounded = roundedArtBitmap(source, sizePx, radiusPx)
@@ -256,8 +256,22 @@ private fun cachedTrackArtDrawable(
     }
 }
 
+internal fun clearCachedTrackArtDrawable() {
+    cachedArtSourceRef = null
+    cachedArtSizePx = 0
+    cachedArtDrawable = null
+}
+
 private fun roundedArtBitmap(source: Bitmap, sizePx: Int, radiusPx: Float): Bitmap {
-    val scaled = Bitmap.createScaledBitmap(source, sizePx, sizePx, true)
+    val safeSource = if (source.config == Bitmap.Config.HARDWARE) {
+        source.copy(Bitmap.Config.ARGB_8888, false) ?: source
+    } else {
+        source
+    }
+    val scaled = Bitmap.createScaledBitmap(safeSource, sizePx, sizePx, true)
+    if (safeSource !== source && safeSource !== scaled) {
+        safeSource.recycle()
+    }
     val output = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(output)
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -265,6 +279,9 @@ private fun roundedArtBitmap(source: Bitmap, sizePx: Int, radiusPx: Float): Bitm
     canvas.drawRoundRect(rect, radiusPx, radiusPx, paint)
     paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
     canvas.drawBitmap(scaled, 0f, 0f, paint)
+    if (scaled !== source) {
+        scaled.recycle()
+    }
     return output
 }
 

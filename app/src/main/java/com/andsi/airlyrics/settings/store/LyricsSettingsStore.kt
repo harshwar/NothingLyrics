@@ -154,7 +154,7 @@ object LyricsSettingsStore {
     internal fun getInterludeSettings(context: Context): LyricsInterludeSettings {
         val preferences = store(context)
         return LyricsInterludeSettings(
-            enabled = preferences.getBoolean(KEY_INTERLUDE_ANIMATION_ENABLED, false),
+            enabled = preferences.getBoolean(KEY_INTERLUDE_ANIMATION_ENABLED, true),
             minimumIntervalSeconds = preferences.getInt(
                 KEY_INTERLUDE_MINIMUM_INTERVAL_SECONDS,
                 LyricsInterludeSettings.DEFAULT_INTERVAL_SECONDS
@@ -174,7 +174,22 @@ object LyricsSettingsStore {
     }
 
     fun isWordByWordLyricsEnabled(context: Context): Boolean {
-        return store(context).getBoolean(KEY_WORD_BY_WORD_LYRICS_ENABLED, false)
+        return store(context).getBoolean(KEY_WORD_BY_WORD_LYRICS_ENABLED, true)
+    }
+
+    fun ensurePreconfiguredDefaults(context: Context) {
+        val preferences = store(context)
+        if (preferences.getInt("preconfig_version", 0) >= 1) return
+        if (!preferences.contains(KEY_INTERLUDE_ANIMATION_ENABLED)) {
+            preferences.setBoolean(KEY_INTERLUDE_ANIMATION_ENABLED, true)
+        }
+        if (!preferences.contains(KEY_WORD_BY_WORD_LYRICS_ENABLED)) {
+            preferences.setBoolean(KEY_WORD_BY_WORD_LYRICS_ENABLED, true)
+        }
+        if (!preferences.contains(KEY_AUTO_SAVE_LOCAL)) {
+            preferences.setBoolean(KEY_AUTO_SAVE_LOCAL, true)
+        }
+        preferences.setInt("preconfig_version", 1)
     }
 
     fun setWordByWordLyricsEnabled(context: Context, enabled: Boolean) {

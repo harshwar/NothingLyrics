@@ -144,7 +144,7 @@ internal object FloatingServiceNotification {
         command: FloatingServiceCommand,
         requestCode: Int
     ): PendingIntent {
-        return PendingIntent.getService(
+        return PendingIntent.getForegroundService(
             context,
             requestCode,
             command.toIntent(context),

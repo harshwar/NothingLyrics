@@ -132,12 +132,19 @@ internal object LyricsTextStorageOps {
             return true
         } finally {
             if (!committed) {
-                if (oldTarget == null) {
-                    if (LyricsFileStore.managedLyricsExists(context, relativeFile)) check(LyricsFileStore.deleteManagedLyrics(context, relativeFile))
-                } else check(LyricsFileStore.writeManagedLyrics(context, fileName, oldTarget))
-                if (obsolete != null && oldSource != null)
-                    check(LyricsFileStore.writeManagedLyrics(context, obsolete.substringAfterLast('/'), oldSource))
-                check(LyricsIndexStore.restoreRaw(context, snapshot))
+                runCatching {
+                    if (oldTarget == null) {
+                        if (LyricsFileStore.managedLyricsExists(context, relativeFile)) {
+                            LyricsFileStore.deleteManagedLyrics(context, relativeFile)
+                        }
+                    } else {
+                        LyricsFileStore.writeManagedLyrics(context, fileName, oldTarget)
+                    }
+                    if (obsolete != null && oldSource != null) {
+                        LyricsFileStore.writeManagedLyrics(context, obsolete.substringAfterLast('/'), oldSource)
+                    }
+                    LyricsIndexStore.restoreRaw(context, snapshot)
+                }
             }
         }
     }

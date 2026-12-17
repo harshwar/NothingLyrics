@@ -219,7 +219,7 @@ object QqLyricsProvider : LyricsProvider {
             val mm = startMs / 60_000L
             val ss = (startMs % 60_000L) / 1000L
             val ms = startMs % 1000L
-            lrcLines += String.format("[%02d:%02d.%03d]%s", mm, ss, ms, lineText)
+            lrcLines += String.format(java.util.Locale.ROOT, "[%02d:%02d.%03d]%s", mm, ss, ms, lineText)
             if (segments.isNotEmpty()) {
                 wordLines += WordByWordLine(
                     startMs = startMs,

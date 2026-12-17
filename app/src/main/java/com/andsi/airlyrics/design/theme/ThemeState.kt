@@ -134,6 +134,10 @@ object ThemeStateHolder {
     fun current(): ThemeState = _state.value
 
     fun applyImmediate(next: ThemeState) {
+        if (!Looper.getMainLooper().isCurrentThread) {
+            Handler(Looper.getMainLooper()).post { applyImmediate(next) }
+            return
+        }
         activeAnimator?.cancel()
         activeAnimator = null
         _state.value = next

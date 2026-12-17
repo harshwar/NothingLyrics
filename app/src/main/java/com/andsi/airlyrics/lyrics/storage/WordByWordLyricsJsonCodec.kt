@@ -124,7 +124,7 @@ internal object WordByWordLyricsJsonCodec {
                     endMs = endMs,
                     text = text,
                     segments = segments,
-                    translatedText = line.optString(KEY_TRANSLATED_TEXT, ""),
+                    translatedText = (line.opt(KEY_TRANSLATED_TEXT) as? String).orEmpty(),
                     translatedSegments = parseSegments(line.optJSONArray(KEY_TRANSLATED_SEGMENTS), startMs, endMs),
                     isBackground = line.optBoolean("background"),
                     isLineOnly = isLineOnly

@@ -3,6 +3,7 @@ package com.andsi.airlyrics.lyrics.providers
 import com.andsi.airlyrics.lyrics.LyricsLookupCancellationToken
 import com.andsi.airlyrics.lyrics.LyricsLookupErrorType
 import com.andsi.airlyrics.lyrics.LyricsLookupException
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -16,8 +17,14 @@ internal object ProviderHttp {
 
     private data class CircuitState(val failures: Int, val openUntilMs: Long)
     private val circuits = ConcurrentHashMap<String, CircuitState>()
-    private const val CIRCUIT_THRESHOLD = 3
+    private const val CIRCUIT_THRESHOLD = 4
     private const val CIRCUIT_COOLDOWN_MS = 60_000L
+    private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+    fun optStringNonNull(obj: org.json.JSONObject?, key: String, fallback: String = ""): String {
+        if (obj == null || obj.isNull(key)) return fallback
+        return obj.optString(key, fallback)
+    }
 
     fun checkCircuit(providerId: String, providerName: String) {
         val state = circuits[providerId] ?: return
@@ -115,7 +122,22 @@ internal object ProviderHttp {
             val code = conn.responseCode
             cancellationToken?.throwIfCancellationRequested()
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val body = stream?.use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    cancellationToken?.throwIfCancellationRequested()
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    total += n
+                    if (total > MAX_RESPONSE_BYTES) {
+                        throw LyricsLookupException(providerId, providerName, LyricsLookupErrorType.NetworkError, "Response too large")
+                    }
+                    out.write(buf, 0, n)
+                }
+                out.toString(Charsets.UTF_8.name())
+            }.orEmpty()
             if (code == 429) {
                 recordFailure(providerId)
                 throw LyricsLookupException(providerId, providerName, LyricsLookupErrorType.RateLimited, "HTTP 429")

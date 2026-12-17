@@ -182,6 +182,7 @@ internal fun createSavedLyricsPage(activity: MainUiHost): View = with(activity) 
             deletionMotion.cancel()
             searchResultsMotion.finish()
             if (activity.savedLyricsDeletionRefresh === deletionRefresh) activity.savedLyricsDeletionRefresh = null
+            if (activity.lyricsSettingsContentRefresh != null) activity.lyricsSettingsContentRefresh = null
             interactionUi.forgetSnapshot(listBody)
             if (activity.savedLyricsSelectionBackHandler === backHandler) activity.savedLyricsSelectionBackHandler = null
         }

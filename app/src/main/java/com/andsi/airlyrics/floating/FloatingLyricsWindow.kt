@@ -93,6 +93,7 @@ internal class FloatingLyricsWindow(
     }
     private var grabHandleWindow: GrabHandleWindow? = null
     private var editToolbarWindow: OverlayEditToolbarWindow? = null
+    private var viewAttached = false
     private var layoutRefreshPosted = false
     private var remapPending = false
     private var areaRefreshPending = false
@@ -146,14 +147,19 @@ internal class FloatingLyricsWindow(
 
     fun onConfigurationChanged() {
         gestureActive = false
+        dragging = false
         grabActive = false
-        isEditMode = false
+        if (isEditMode) {
+            setEditMode(false)
+        }
         grabHandleWindow?.hide()
         grabHandleWindow = null
         editToolbarWindow?.hide()
         editToolbarWindow = null
         dragRelayoutPending = false
         scheduleLayout(remap = true, refreshArea = true)
+        ensureGrabHandle()
+        updateGrabHandlePosition()
     }
 
     private fun onInsetsApplied() {
@@ -261,11 +267,13 @@ internal class FloatingLyricsWindow(
                 window.decorView.setPadding(0, 0, 0, 0)
                 applyGeometry(frame, attributes, measureGeometry(frame, availableWindowArea(frame)), remap = true)
                 dialog.show()
+                viewAttached = true
             } else {
                 params = layoutParams
                 applyStyle(frame, style)
                 applyGeometry(frame, layoutParams, measureGeometry(frame, availableWindowArea(frame)), remap = true)
                 windowManager.addView(frame, layoutParams)
+                viewAttached = true
             }
             view.onWindowConfigurationChanged = ::onConfigurationChanged
             val root = view.rootView
@@ -299,6 +307,7 @@ internal class FloatingLyricsWindow(
         view?.rootView?.setOnApplyWindowInsetsListener(null)
         view?.onWindowConfigurationChanged = null
         gestureActive = false
+        dragging = false
         grabActive = false
         isEditMode = false
         grabHandleWindow?.hide()
@@ -313,11 +322,17 @@ internal class FloatingLyricsWindow(
         geometry = null
         position = null
         positionUsesLegacyBasis = false
-        val removed = runCatching {
-            val dialog = overlayDialog
-            if (dialog != null) dialog.dismiss()
-            else frame?.let(windowManager::removeView)
-        }.isSuccess
+        val wasAttached = viewAttached
+        viewAttached = false
+        val removed = if (!wasAttached) {
+            false
+        } else {
+            runCatching {
+                val dialog = overlayDialog
+                if (dialog != null) dialog.dismiss()
+                else frame?.takeIf { it.isAttachedToWindow }?.let(windowManager::removeView)
+            }.isSuccess
+        }
 
         overlayDialog = null
         content = null
@@ -384,22 +399,32 @@ internal class FloatingLyricsWindow(
     }
 
     fun setClickThrough(clickThrough: Boolean): Boolean {
-        FloatingLyricsStyleStore.setClickThrough(context, true)
+        FloatingLyricsStyleStore.setClickThrough(context, clickThrough)
         return setEditMode(!clickThrough)
     }
 
     fun setEditMode(editMode: Boolean): Boolean {
-        if (isEditMode == editMode) return true
+        if (isEditMode == editMode) {
+            FloatingLyricsStyleStore.setClickThrough(context, !editMode)
+            return true
+        }
+        val prevEditMode = isEditMode
         isEditMode = editMode
         FloatingLyricsStyleStore.setClickThrough(context, !editMode)
         content?.setOutlineState(grabActive = grabActive, editActive = editMode)
         val updated = updateWindowBehavior()
+        if (!updated) {
+            isEditMode = prevEditMode
+            FloatingLyricsStyleStore.setClickThrough(context, !prevEditMode)
+            content?.setOutlineState(grabActive = grabActive, editActive = prevEditMode)
+            return false
+        }
         if (editMode) {
             showEditToolbar()
         } else {
             editToolbarWindow?.hide()
         }
-        return updated
+        return true
     }
 
     fun applyTheme(): Boolean {
@@ -472,6 +497,7 @@ internal class FloatingLyricsWindow(
                     } else view.performClick()
                 }
                 if (!isLocked && dragging) saveDraggedPosition(p)
+                dragging = false
                 gestureActive = false
                 if (dragInsetsRefreshPosted) scheduleLayout(refreshArea = true)
                 true
@@ -479,6 +505,7 @@ internal class FloatingLyricsWindow(
 
             MotionEvent.ACTION_CANCEL -> {
                 if (gestureActive) scheduleLayout(remap = true, refreshArea = true)
+                dragging = false
                 gestureActive = false
                 true
             }

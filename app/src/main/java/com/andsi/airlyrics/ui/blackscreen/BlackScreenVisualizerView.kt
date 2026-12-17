@@ -178,7 +178,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     }
 
     fun onThemeChanged(theme: com.andsi.airlyrics.design.theme.ThemeState) {
-        if (settings.colorMode == VisualizerColorMode.ALBUM && currentAlbumArt != null) {
+        if (settings.colorMode == VisualizerColorMode.ALBUM && currentAlbumArt?.takeUnless { it.isRecycled } != null) {
             return
         }
         val next = VisualizerPalette.resolve(settings.colorMode, theme)
@@ -208,9 +208,24 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
             transitionPaletteTo(fallback, immediate = immediate)
             return
         }
+        val snapshotArt = runCatching {
+            val sw = if (art.config == Bitmap.Config.HARDWARE) art.copy(Bitmap.Config.ARGB_8888, false) else art
+            if (sw == null || sw.isRecycled) null
+            else if (maxOf(sw.width, sw.height) > 128) {
+                val scale = 128f / maxOf(sw.width, sw.height)
+                Bitmap.createScaledBitmap(sw, (sw.width * scale).toInt().coerceAtLeast(1), (sw.height * scale).toInt().coerceAtLeast(1), true)
+            } else {
+                sw.copy(Bitmap.Config.ARGB_8888, false)
+            }
+        }.getOrNull()
         paletteJob = paletteScope.launch {
             val extracted = withContext(Dispatchers.Default) {
-                AlbumColourEngine.computeVisualizerPalette(art)
+                val target = snapshotArt?.takeUnless { it.isRecycled }
+                if (target != null) AlbumColourEngine.computeVisualizerPalette(target)
+                else VisualizerPalette.resolve(settings.colorMode, ThemeStateHolder.current())
+            }
+            if (snapshotArt != null && snapshotArt !== art && !snapshotArt.isRecycled) {
+                snapshotArt.recycle()
             }
             if (currentAlbumArt === art && settings.colorMode == VisualizerColorMode.ALBUM) {
                 transitionPaletteTo(extracted, immediate = immediate)

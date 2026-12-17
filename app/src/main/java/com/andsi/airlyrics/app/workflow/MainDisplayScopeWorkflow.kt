@@ -363,9 +363,10 @@ internal class MainDisplayScopeWorkflow(
                     list.setSelectionFromTop(index, draft?.getInt("offset") ?: 0)
                 }
                 interactionUi.snapshot(list) {
-                    if (list.isAttachedToWindow && adapter.count > 0 && interactions.read("appPicker") != null) {
+                    val pos = list.firstVisiblePosition
+                    if (list.isAttachedToWindow && pos in 0 until adapter.count && interactions.read("appPicker") != null) {
                         interactions.write("appPicker") {
-                            putString("anchor", adapter.getItem(list.firstVisiblePosition).packageName)
+                            putString("anchor", adapter.getItem(pos).packageName)
                             putInt("offset", list.getChildAt(0)?.top ?: 0)
                         }
                     }
@@ -385,7 +386,10 @@ internal class MainDisplayScopeWorkflow(
                 })
             },
             useOuterScroll = false,
-            onUserDismiss = { interactions.remove("appPicker") },
+            onUserDismiss = {
+                interactions.remove("appPicker")
+                currentDialog = null
+            },
             onPositive = {
                 DisplayScopeStore.setSelectedPackages(this, selected)
                 graph.onDisplayScopeSelectionChanged()

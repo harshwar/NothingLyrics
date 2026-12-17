@@ -58,7 +58,8 @@ class AudioTempoAnalyzer(
             val n = Integer.highestOneBit(samples.size).coerceAtLeast(64)
             val re = FloatArray(n)
             val im = FloatArray(n)
-            for (i in 0 until n) {
+            val sampleLimit = minOf(n, samples.size)
+            for (i in 0 until sampleLimit) {
                 // Hann window
                 val w = 0.5f * (1f - cos((2.0 * PI * i) / (n - 1)).toFloat())
                 re[i] = samples[i] * w

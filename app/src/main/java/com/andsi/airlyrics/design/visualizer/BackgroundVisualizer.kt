@@ -315,6 +315,9 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 1024) {
         alpha = (alpha * globalDimFactor).coerceIn(0f, 1f)
         if (alpha <= 0.015f) return
 
+        if (!px.isFinite() || !py.isFinite() || !radiusPx.isFinite()) return
+        val safeV = if (v.isFinite()) v else 0f
+        val safeWantedAlpha = if (wantedAlpha.isFinite()) wantedAlpha else 0f
         val logicalR = radiusPx / currentScale
         val sizeIdx = when {
             logicalR < 1.3f -> 0
@@ -333,10 +336,10 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 1024) {
             return
         }
 
-        val colorIdx = (v.coerceIn(0f, 1f) * (COLOR_BANDS - 1))
+        val colorIdx = (safeV.coerceIn(0f, 1f) * (COLOR_BANDS - 1))
             .roundToInt()
             .coerceIn(0, COLOR_BANDS - 1)
-        val alphaIdx = ((alpha / brightnessCap.coerceAtLeast(0.1f)) * (ALPHA_BUCKETS - 1))
+        val alphaIdx = ((safeWantedAlpha / brightnessCap.coerceAtLeast(0.1f)) * (ALPHA_BUCKETS - 1))
             .roundToInt()
             .coerceIn(0, ALPHA_BUCKETS - 1)
         val bucket = (colorIdx * ALPHA_BUCKETS + alphaIdx) * SIZE_BUCKETS + sizeIdx

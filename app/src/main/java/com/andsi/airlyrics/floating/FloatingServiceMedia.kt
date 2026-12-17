@@ -54,6 +54,17 @@ internal fun FloatingLyricsService.refreshSelectedCurrentMediaInfo() {
 
     val media = readSelectedCurrentMediaInfo()
     if (media != null) {
+        val prev = currentMedia
+        val sameTrack = !prev.isEmpty &&
+            prev.sourcePackage == media.sourcePackage &&
+            prev.title == media.title &&
+            prev.artist == media.artist &&
+            prev.album == media.album &&
+            prev.durationMs == media.durationMs &&
+            prev.isPlaying == media.isPlaying &&
+            prev.spotifyTrackId == media.spotifyTrackId
+        val driftMs = kotlin.math.abs(media.positionMs - playbackClock.estimatedPositionMs())
+        if (sameTrack && driftMs < 900L) return
         applyCurrentMediaInfo(media)
     } else {
         selectedSourcePackage?.let(::handleMediaSourceLost)
@@ -64,7 +75,6 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
     if (media.title.isBlank()) return false
     if (!shouldAcceptMediaUpdate(media.sourcePackage)) return false
     if (!mediaSnapshotGate.markAcceptedIfFresh(media)) {
-        updateColourEngineForMedia(media)
         return false
     }
 

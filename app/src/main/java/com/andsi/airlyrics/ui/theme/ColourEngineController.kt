@@ -64,20 +64,23 @@ internal object ColourEngineController {
         val artworkChanged = artworkKey != lastArtworkKey
         lastTrackKey = trackKey
 
-        if (trackChanged && !artworkChanged) {
+        if (trackChanged && bitmap == null && uri == null) {
             // Stale-art guard: wait briefly for new artwork to arrive if none is present yet,
-            // otherwise re-evaluate immediately.
+            // even when the previous track had artwork.
             cancelStaleGuard()
-            if (bitmap == null && uri == null) {
-                val pendingRunnable = Runnable {
-                    staleArtRunnable = null
-                    resolveAndApply(context.applicationContext, null, null, null, config)
-                }
-                staleArtRunnable = pendingRunnable
-                handler.postDelayed(pendingRunnable, STALE_ART_GUARD_MS)
-            } else {
-                resolveAndApply(context.applicationContext, bitmap, uri, artworkKey, config)
+            val pendingRunnable = Runnable {
+                staleArtRunnable = null
+                lastArtworkKey = null
+                resolveAndApply(context.applicationContext, null, null, null, config)
             }
+            staleArtRunnable = pendingRunnable
+            handler.postDelayed(pendingRunnable, STALE_ART_GUARD_MS)
+            return
+        }
+
+        if (trackChanged && !artworkChanged) {
+            cancelStaleGuard()
+            resolveAndApply(context.applicationContext, bitmap, uri, artworkKey, config)
             return
         }
 
@@ -118,7 +121,8 @@ internal object ColourEngineController {
             if (config.locked) return@launch
             val duration = ColourEnginePreferences.getTransitionDurationMs(context)
             val theme = withContext(Dispatchers.Default) {
-                AlbumColourEngine.computeTheme(resolvedBitmap, config)
+                val safe = resolvedBitmap?.takeUnless { it.isRecycled }
+                AlbumColourEngine.computeTheme(safe, config)
             }
             ThemeStateHolder.transitionTo(theme, duration)
         }
@@ -137,9 +141,10 @@ internal object ColourEngineController {
             else ThemeStateHolder.transitionTo(fixed, durationMs)
             return
         }
+        val safeBitmap = bitmap.takeUnless { it.isRecycled }
         computeJob = scope.launch {
             val theme = withContext(Dispatchers.Default) {
-                AlbumColourEngine.computeTheme(bitmap, config)
+                AlbumColourEngine.computeTheme(safeBitmap?.takeUnless { it.isRecycled }, config)
             }
             if (durationMs <= 0L) ThemeStateHolder.applyImmediate(theme)
             else ThemeStateHolder.transitionTo(theme, durationMs)

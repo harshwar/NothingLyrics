@@ -466,7 +466,7 @@ object FloatingLyricsFontStore {
                 }
             }.distinctBy { it.id }
             Catalog(json.optBoolean("serifRemoved"), imports)
-        }.getOrDefault(Catalog(serifRemoved = true))
+        }.getOrNull() ?: return Catalog(serifRemoved = false)
         catalogCache[key] = CachedCatalog(file.lastModified(), file.length(), catalog)
         return catalog
     }

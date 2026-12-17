@@ -111,12 +111,21 @@ internal fun createLyricsSettingsPage(activity: MainUiHost): View  = with(activi
         }
     )
 
-    lyricsSettingsContentRefresh = {
+    val pageRefresh: () -> Unit = {
         val latestPath = directoryLabel + lyricsSettingsState().lyricsDirectoryPath
         if (directoryPath.text != latestPath) directoryPath.text = latestPath
         currentLyricsCard.refreshContent()
         recentLyricsCard.refreshContent()
     }
+    lyricsSettingsContentRefresh = pageRefresh
+    cards.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: View) {
+            lyricsSettingsContentRefresh = pageRefresh
+        }
+        override fun onViewDetachedFromWindow(v: View) {
+            if (lyricsSettingsContentRefresh === pageRefresh) lyricsSettingsContentRefresh = null
+        }
+    })
 
     listOf("current", "search", "sources", "romanization", "directory", "recent", "delete").forEachIndexed { index, name ->
         cards.getChildAt(index).setTag(R.id.interaction_anchor, "lyrics.settings.$name")

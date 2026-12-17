@@ -19,8 +19,12 @@ internal sealed interface MediaArtwork {
 
 /** MediaSession may parcel the same image into a new Bitmap on every read. */
 internal fun Bitmap.mediaArtworkRefreshKey(contentKey: String = ""): String {
+    if (isRecycled || width <= 0 || height <= 0) return "bitmap:invalid"
     val size = "${width}x${height}"
-    if (config == Bitmap.Config.HARDWARE) return "bitmap:hardware:$size:$contentKey"
+    if (config == Bitmap.Config.HARDWARE) {
+        val suffix = contentKey.ifBlank { System.identityHashCode(this).toString(16) }
+        return "bitmap:hardware:$size:$suffix"
+    }
 
     var hash = -3750763034362895579L
     for (row in 0..6) {

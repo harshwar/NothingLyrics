@@ -144,16 +144,16 @@ object LrclibLyricsProvider : LyricsProvider {
                 untimedText = null,
             )
         }
-        val synced = item.optString("syncedLyrics")
-        val plain = item.optString("plainLyrics")
+        val synced = ProviderHttp.optStringNonNull(item, "syncedLyrics")
+        val plain = ProviderHttp.optStringNonNull(item, "plainLyrics")
         if (synced.isBlank() && plain.isBlank()) return null
         val split = if (synced.isNotBlank()) splitLrclibEmbeddedTranslations(synced) else null
         return LrclibLyricsResult(
             providerId = id,
             trackId = item.optLong("id", 0L).toString(),
-            title = item.optString("trackName", fallbackTitle).ifBlank { fallbackTitle },
-            artist = item.optString("artistName", fallbackArtist).ifBlank { fallbackArtist },
-            album = item.optString("albumName", fallbackAlbum),
+            title = ProviderHttp.optStringNonNull(item, "trackName", fallbackTitle).ifBlank { fallbackTitle },
+            artist = ProviderHttp.optStringNonNull(item, "artistName", fallbackArtist).ifBlank { fallbackArtist },
+            album = ProviderHttp.optStringNonNull(item, "albumName", fallbackAlbum),
             durationMs = (item.optDouble("duration", -1.0) * 1000).toLong().takeIf { it > 0L } ?: fallbackDurationMs,
             lrc = split?.originalLrc?.ifBlank { synced } ?: synced,
             translatedLrc = split?.translatedLrc,

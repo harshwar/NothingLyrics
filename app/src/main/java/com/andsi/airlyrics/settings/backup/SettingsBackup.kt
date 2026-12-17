@@ -2,7 +2,9 @@ package com.andsi.airlyrics.settings.backup
 
 import android.content.Context
 import android.net.Uri
+import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 
 /**
  * JSON backup & validated import of user settings, overlay positions,
@@ -11,6 +13,7 @@ import org.json.JSONObject
  */
 object SettingsBackup {
     private const val FORMAT_VERSION = 1
+    private const val MAX_BACKUP_BYTES = 2 * 1024 * 1024
 
     private val BACKUP_PREF_NAMES = listOf(
         "nothing_colour_engine",
@@ -24,7 +27,8 @@ object SettingsBackup {
         "lyrics_offset_store",
         "visualizer_settings",
         "black_screen_prefs",
-        "ota_settings"
+        "ota_settings",
+        "display_scope"
     )
 
     fun exportToJson(context: Context): String {
@@ -63,6 +67,12 @@ object SettingsBackup {
                         entry.put("type", "string")
                         entry.put("value", value)
                     }
+                    is Set<*> -> {
+                        val arr = JSONArray()
+                        value.filterIsInstance<String>().forEach { arr.put(it) }
+                        entry.put("type", "string_set")
+                        entry.put("value", arr)
+                    }
                     else -> continue
                 }
                 section.put(key, entry)
@@ -84,7 +94,17 @@ object SettingsBackup {
 
     fun importFromUri(context: Context, uri: Uri): Result<Int> = runCatching {
         val raw = context.contentResolver.openInputStream(uri)?.use { input ->
-            input.bufferedReader(Charsets.UTF_8).readText()
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                total += n
+                require(total <= MAX_BACKUP_BYTES) { "Backup file exceeds 2 MB limit" }
+                out.write(buf, 0, n)
+            }
+            out.toString(Charsets.UTF_8.name())
         } ?: error("Unable to open backup file")
         importFromJson(context, raw).getOrThrow()
     }
@@ -97,35 +117,74 @@ object SettingsBackup {
         val prefsObj = root.optJSONObject("prefs") ?: error("Missing prefs object")
 
         val appCtx = context.applicationContext
+        val stagedEdits = mutableListOf<Pair<String, List<Pair<String, Any>>>>()
         var restoredKeys = 0
+
+        // Validate and stage all entries across all pref sections before applying any write.
         for (prefName in BACKUP_PREF_NAMES) {
             val section = prefsObj.optJSONObject(prefName) ?: continue
-            val editor = appCtx.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit()
+            val existingAll = appCtx.getSharedPreferences(prefName, Context.MODE_PRIVATE).all
+            val sectionEdits = mutableListOf<Pair<String, Any>>()
             val keys = section.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
                 val entry = section.optJSONObject(key) ?: continue
-                when (entry.optString("type")) {
+                if (entry.isNull("value")) continue
+                val existingVal = existingAll[key]
+                val parsed: Any? = when (entry.optString("type")) {
                     "bool" -> {
-                        editor.putBoolean(key, entry.getBoolean("value"))
-                        restoredKeys++
+                        if (existingVal != null && existingVal !is Boolean) null
+                        else entry.opt("value") as? Boolean
                     }
                     "int" -> {
-                        editor.putInt(key, entry.getInt("value"))
-                        restoredKeys++
+                        if (existingVal != null && existingVal !is Int) null
+                        else (entry.opt("value") as? Number)?.toInt()
                     }
                     "long" -> {
-                        editor.putLong(key, entry.getLong("value"))
-                        restoredKeys++
+                        if (existingVal != null && existingVal !is Long) null
+                        else (entry.opt("value") as? Number)?.toLong()
                     }
                     "float" -> {
-                        editor.putFloat(key, entry.getDouble("value").toFloat())
-                        restoredKeys++
+                        val f = (entry.opt("value") as? Number)?.toFloat()
+                        if (f == null || !f.isFinite() || (existingVal != null && existingVal !is Float)) null
+                        else f
                     }
                     "string" -> {
-                        editor.putString(key, entry.getString("value"))
-                        restoredKeys++
+                        if (existingVal != null && existingVal !is String) null
+                        else entry.opt("value") as? String
                     }
+                    "string_set" -> {
+                        val arr = entry.optJSONArray("value")
+                        if (arr == null || (existingVal != null && existingVal !is Set<*>)) null
+                        else buildSet {
+                            for (i in 0 until arr.length()) {
+                                val item = arr.opt(i) as? String
+                                if (item != null) add(item)
+                            }
+                        }
+                    }
+                    else -> null
+                }
+                if (parsed != null) {
+                    sectionEdits += key to parsed
+                    restoredKeys++
+                }
+            }
+            if (sectionEdits.isNotEmpty()) {
+                stagedEdits += prefName to sectionEdits
+            }
+        }
+
+        for ((prefName, entries) in stagedEdits) {
+            val editor = appCtx.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit()
+            for ((key, value) in entries) {
+                when (value) {
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                    is String -> editor.putString(key, value)
+                    is Set<*> -> @Suppress("UNCHECKED_CAST") editor.putStringSet(key, value as Set<String>)
                 }
             }
             editor.apply()

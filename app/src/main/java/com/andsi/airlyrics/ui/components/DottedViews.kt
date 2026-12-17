@@ -80,10 +80,15 @@ class DottedSliderView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val theme = ThemeStateHolder.current()
+        val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val cy = height / 2f
-        val thumbX = thumbRadius + ((width - thumbRadius * 2).coerceAtLeast(0f)) * value
+        val thumbX = if (dotXs.isEmpty()) 0f else if (isRtl) {
+            dotXs.last() - (dotXs.last() - dotXs.first()) * value
+        } else {
+            thumbRadius + ((width - thumbRadius * 2).coerceAtLeast(0f)) * value
+        }
         for (x in dotXs) {
-            paint.color = if (x <= thumbX) theme.accent else theme.outline
+            paint.color = if (if (isRtl) x >= thumbX else x <= thumbX) theme.accent else theme.outline
             canvas.drawCircle(x, cy, dotRadius, paint)
         }
         paint.color = theme.primaryFill
@@ -91,12 +96,18 @@ class DottedSliderView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
+        val isRtl = layoutDirection == LAYOUT_DIRECTION_RTL
         val usable = (width - thumbRadius * 2).coerceAtLeast(1f)
+        fun fractionForX(x: Float): Float {
+            val raw = ((x - thumbRadius) / usable).coerceIn(0f, 1f)
+            return if (isRtl) 1f - raw else raw
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 onDragStart?.invoke()
-                val next = ((event.x - thumbRadius) / usable).coerceIn(0f, 1f)
+                val next = fractionForX(event.x)
                 val step = (next * 20).roundToInt()
                 if (step != lastHapticStep) {
                     lastHapticStep = step
@@ -108,7 +119,7 @@ class DottedSliderView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_MOVE -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                val next = ((event.x - thumbRadius) / usable).coerceIn(0f, 1f)
+                val next = fractionForX(event.x)
                 val step = (next * 20).roundToInt()
                 if (step != lastHapticStep) {
                     lastHapticStep = step

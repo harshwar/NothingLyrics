@@ -119,12 +119,12 @@ object NeteaseLyricsProvider : LyricsProvider {
             val s = songs.optJSONObject(i) ?: continue
             val sid = s.optLong("id", 0L)
             if (sid <= 0L) continue
-            val sTitle = s.optString("name", title)
+            val sTitle = ProviderHttp.optStringNonNull(s, "name", title)
             val arArr = s.optJSONArray("ar") ?: s.optJSONArray("artists")
             val sArtist = buildString {
                 if (arArr != null) {
                     for (j in 0 until arArr.length()) {
-                        val aName = arArr.optJSONObject(j)?.optString("name").orEmpty()
+                        val aName = ProviderHttp.optStringNonNull(arArr.optJSONObject(j), "name")
                         if (aName.isNotBlank()) {
                             if (isNotEmpty()) append(", ")
                             append(aName)
@@ -132,7 +132,7 @@ object NeteaseLyricsProvider : LyricsProvider {
                     }
                 }
             }
-            val sAlbum = (s.optJSONObject("al") ?: s.optJSONObject("album"))?.optString("name").orEmpty()
+            val sAlbum = ProviderHttp.optStringNonNull(s.optJSONObject("al") ?: s.optJSONObject("album"), "name")
             val sDur = s.optLong("dt", s.optLong("duration", 0L))
             val score = com.andsi.airlyrics.lyrics.matching.TrackMatcher.score(
                 title, artist, album, durationMs,
@@ -173,8 +173,8 @@ object NeteaseLyricsProvider : LyricsProvider {
         )
         if (lyricResp.code !in 200..299 || lyricResp.body.isBlank()) return null
         val lJson = org.json.JSONObject(lyricResp.body)
-        val lrc = lJson.optJSONObject("lrc")?.optString("lyric").orEmpty()
-        val tlyric = lJson.optJSONObject("tlyric")?.optString("lyric")?.takeIf { it.isNotBlank() }
+        val lrc = ProviderHttp.optStringNonNull(lJson.optJSONObject("lrc"), "lyric")
+        val tlyric = ProviderHttp.optStringNonNull(lJson.optJSONObject("tlyric"), "lyric").takeIf { it.isNotBlank() }
         if (lrc.isBlank() && tlyric.isNullOrBlank()) return null
 
         return NeteaseLyricsResult(

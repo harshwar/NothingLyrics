@@ -152,8 +152,14 @@ internal class MissingSourcesDialog(
         }
         leaving = true
         animateTo(0f, (280L * amount).toLong().coerceAtLeast(1L), CLOSE_EASE) {
-            super.dismiss()
+            if (isShowing) runCatching { super.dismiss() }
         }
+    }
+
+    override fun onStop() {
+        motion?.cancel()
+        motion = null
+        super.onStop()
     }
 
     fun dismissImmediately() {

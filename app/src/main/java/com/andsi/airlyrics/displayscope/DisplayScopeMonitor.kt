@@ -205,7 +205,7 @@ internal class DisplayScopeMonitor(
     }
 
     private fun isDisplayAvailable(): Boolean {
-        return powerManager.isInteractive && !keyguardManager.isKeyguardLocked
+        return powerManager?.isInteractive == true && keyguardManager?.isKeyguardLocked != true
     }
 
     private fun registerDisplayStateReceiver() {
@@ -235,7 +235,7 @@ internal class DisplayScopeMonitor(
         endTimeMs: Long,
         accept: (DisplayScopeUsageEvent) -> Unit
     ) {
-        val events = usageStatsManager.queryEvents(beginTimeMs, endTimeMs)
+        val events = usageStatsManager?.queryEvents(beginTimeMs, endTimeMs) ?: return
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)

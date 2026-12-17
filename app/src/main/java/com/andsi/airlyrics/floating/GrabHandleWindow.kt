@@ -106,9 +106,9 @@ internal class GrabHandleWindow(
                     } else if (dragging) {
                         val dx = (event.rawX - lastRawX).toInt()
                         val dy = (event.rawY - lastRawY).toInt()
-                        lastRawX = event.rawX
-                        lastRawY = event.rawY
-                        onDragMove(dx, dy)
+                        lastRawX += dx
+                        lastRawY += dy
+                        if (dx != 0 || dy != 0) onDragMove(dx, dy)
                     }
                     true
                 }
@@ -207,8 +207,13 @@ internal class GrabHandleWindow(
     }
 
     fun hide() {
-        if (!attached) return
         handler.removeCallbacksAndMessages(null)
+        handleView.animate().cancel()
+        if (dragging) {
+            dragging = false
+            onDragCancel()
+        }
+        if (!attached) return
         runCatching { windowManager.removeViewImmediate(handleView) }
         attached = false
     }

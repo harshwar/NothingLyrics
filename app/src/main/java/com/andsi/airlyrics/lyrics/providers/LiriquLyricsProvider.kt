@@ -43,11 +43,11 @@ object LiriquLyricsProvider : LyricsProvider {
 
         val root = JSONObject(resp.body)
         val data = root.optJSONObject("data") ?: root
-        val lrc = data.optString("syncedLyrics").ifBlank { data.optString("lrc") }
-        val plain = data.optString("plainLyrics").ifBlank { data.optString("plain") }
-        val matchedTitle = data.optString("title", request.title).ifBlank { request.title }
-        val matchedArtist = data.optString("artist", request.artist).ifBlank { request.artist }
-        val matchedAlbum = data.optString("album", request.album)
+        val lrc = ProviderHttp.optStringNonNull(data, "syncedLyrics").ifBlank { ProviderHttp.optStringNonNull(data, "lrc") }
+        val plain = ProviderHttp.optStringNonNull(data, "plainLyrics").ifBlank { ProviderHttp.optStringNonNull(data, "plain") }
+        val matchedTitle = ProviderHttp.optStringNonNull(data, "title", request.title).ifBlank { request.title }
+        val matchedArtist = ProviderHttp.optStringNonNull(data, "artist", request.artist).ifBlank { request.artist }
+        val matchedAlbum = ProviderHttp.optStringNonNull(data, "album", request.album)
         val durationSec = data.optDouble("duration", -1.0)
         val matchedDurationMs = if (durationSec > 0) (durationSec * 1000).toLong() else request.durationMs
 

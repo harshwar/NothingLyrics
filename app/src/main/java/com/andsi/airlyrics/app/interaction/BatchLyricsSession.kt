@@ -141,6 +141,11 @@ internal class BatchLyricsSession(
                         BatchLyricsFailure(it.name, BatchLyricsProblem.valueOf(it.problem.name))
                     })
                 persist()
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                current.value = snapshot.copy(stage = BatchLyricsStage.FINISHED, exportFailed = true)
+                persist()
             } finally {
                 if (ownedGrant) {
                     access.release(uri, Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -179,30 +184,38 @@ internal class BatchLyricsSession(
         interactions.write("batchLyrics") { putStringArrayList("ownedGrants", ArrayList(ownedGrants)) }
         current.value = snapshot.copy(stage = BatchLyricsStage.READING)
         persist(uniqueUris)
-        scope.launch {
-            val rows = withContext(ioDispatcher) {
-                val read = uniqueUris.map { uri ->
-                    val result = readDocument(context, uri)
-                    BatchLyricsRow(uri, result.name, result.document?.matchInfo ?: BatchLyricsMatcher.Document(result.name),
-                        result.fingerprint, result.document?.words?.isNotEmpty() == true,
-                        problem = result.failure?.let { BatchLyricsProblem.valueOf(it.name) },
-                        accessRetained = uri !in unretained)
+        val job = scope.launch {
+            try {
+                val rows = withContext(ioDispatcher) {
+                    val read = uniqueUris.map { uri ->
+                        val result = readDocument(context, uri)
+                        BatchLyricsRow(uri, result.name, result.document?.matchInfo ?: BatchLyricsMatcher.Document(result.name),
+                            result.fingerprint, result.document?.words?.isNotEmpty() == true,
+                            problem = result.failure?.let { BatchLyricsProblem.valueOf(it.name) },
+                            accessRetained = uri !in unretained)
+                    }
+                    val targets = snapshot.items.filter { it.indexKey.isNotBlank() && it.title.isNotBlank() }
+                        .groupBy { SongIdentity(it.title, it.artist, it.album, it.durationMs).storageKey() }
+                        .values.map { group -> group.firstOrNull { it.provenance != LyricsStorage.PROVENANCE_PROVIDER_CACHE } ?: group.first() }
+                    val matches = BatchLyricsMatcher.match(read.map { it.info }, targets.map {
+                        BatchLyricsMatcher.Target(it.indexKey, SongIdentity(it.title, it.artist, it.album, it.durationMs))
+                    })
+                    read.mapIndexed { index, row ->
+                        val match = matches[index]
+                        row.copy(target = if (row.problem == null) targets.find { it.indexKey == match.target?.key } else null,
+                            problem = row.problem ?: match.problem?.let { BatchLyricsProblem.valueOf(it.name) })
+                    }
                 }
-                val targets = snapshot.items.filter { it.indexKey.isNotBlank() && it.title.isNotBlank() }
-                    .groupBy { SongIdentity(it.title, it.artist, it.album, it.durationMs).storageKey() }
-                    .values.map { group -> group.firstOrNull { it.provenance != LyricsStorage.PROVENANCE_PROVIDER_CACHE } ?: group.first() }
-                val matches = BatchLyricsMatcher.match(read.map { it.info }, targets.map {
-                    BatchLyricsMatcher.Target(it.indexKey, SongIdentity(it.title, it.artist, it.album, it.durationMs))
-                })
-                read.mapIndexed { index, row ->
-                    val match = matches[index]
-                    row.copy(target = if (row.problem == null) targets.find { it.indexKey == match.target?.key } else null,
-                        problem = row.problem ?: match.problem?.let { BatchLyricsProblem.valueOf(it.name) })
-                }
+                current.value = snapshot.copy(stage = BatchLyricsStage.PREVIEW, rows = rows)
+                persist()
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (_: Exception) {
+                current.value = snapshot.copy(stage = BatchLyricsStage.FINISHED)
+                persist()
             }
-            current.value = snapshot.copy(stage = BatchLyricsStage.PREVIEW, rows = rows)
-            persist()
         }
+        job.invokeOnCompletion { }
     }
 
     fun confirm() {
@@ -223,6 +236,8 @@ internal class BatchLyricsSession(
                                 check(currentItem == item.toStorageItem())
                                 LyricsStorage.deleteLocalLyricsItem(context, currentItem)
                             }
+                        }.onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
                         }.getOrNull()
                         if (deleted is LyricsStorage.DeleteLocalLyricsItemResult.Deleted) {
                             completed++
@@ -241,6 +256,8 @@ internal class BatchLyricsSession(
                                 check(snapshot.directory == LyricsStorage.getLyricsDirRawPath(context))
                                 replaceDocument(context, item.toStorageItem(), read.document)
                             }
+                        }.onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
                         }.getOrNull()
                         if (saved == LyricsReplacementOps.Result.SAVED) {
                             completed++
