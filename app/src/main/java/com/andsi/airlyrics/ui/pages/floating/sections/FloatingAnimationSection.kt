@@ -69,8 +69,7 @@ internal fun FloatingPageScope.addAnimationSection(list: LinearLayout) = with(ho
             options = listOf("OFF", "ON"),
             selectedIndex = if (wordByWordLyricsEnabled()) 1 else 0
         ) { idx ->
-            setWordByWordLyricsEnabled(idx == 1)
-            applyLyricsDisplaySettingsChanged()
+            applyWordByWordLyricsChanged(idx == 1)
         })
 
         addView(spacer(host, 12))
@@ -80,7 +79,9 @@ internal fun FloatingPageScope.addAnimationSection(list: LinearLayout) = with(ho
         val actionRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
 
         val wordChip = nothingChip(host, "WORD OPTIONS", false) {}
+        wordChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.WORD_BY_WORD.name}")
         wordChip.setOnClickListener {
+            openingPanelId = FloatingPanelId.WORD_BY_WORD
             openPanel(wordChip, getString(R.string.ui_word_by_word_lyrics), "") {
                 addWordAnimationControls(this)
             }
@@ -88,7 +89,9 @@ internal fun FloatingPageScope.addAnimationSection(list: LinearLayout) = with(ho
         panelOpeners[FloatingPanelId.WORD_BY_WORD] = { wordChip.performClick() }
 
         val interludeChip = nothingChip(host, "INTERLUDE TIMING", false) {}
+        interludeChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.INTERLUDE_ANIMATION.name}")
         interludeChip.setOnClickListener {
+            openingPanelId = FloatingPanelId.INTERLUDE_ANIMATION
             openPanel(interludeChip, getString(R.string.ui_interlude_animation), "") {
                 addInterludeAnimationControls(this)
             }
@@ -96,7 +99,9 @@ internal fun FloatingPageScope.addAnimationSection(list: LinearLayout) = with(ho
         panelOpeners[FloatingPanelId.INTERLUDE_ANIMATION] = { interludeChip.performClick() }
 
         val highlightChip = nothingChip(host, "HIGHLIGHT & GLOW", false) {}
+        highlightChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.HIGHLIGHT_COLOR.name}")
         highlightChip.setOnClickListener {
+            openingPanelId = FloatingPanelId.HIGHLIGHT_COLOR
             val navigation = FloatingPanelNavigation()
             openStylePanel(
                 highlightChip,
@@ -154,6 +159,11 @@ internal fun FloatingPageScope.addAnimationSection(list: LinearLayout) = with(ho
             }
         }
         panelOpeners[FloatingPanelId.HIGHLIGHT_COLOR] = { highlightChip.performClick() }
+        chipRefreshCallbacks += {
+            wordChip.isSelected = wordByWordLyricsEnabled()
+            highlightChip.isSelected = style().glow.enabled
+            host.appearance.refresh()
+        }
 
         listOf(wordChip, interludeChip, highlightChip).forEachIndexed { idx, chip ->
             val lp = LinearLayout.LayoutParams(

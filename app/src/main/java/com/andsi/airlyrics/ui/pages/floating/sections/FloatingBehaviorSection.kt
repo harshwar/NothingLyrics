@@ -62,17 +62,27 @@ internal fun FloatingPageScope.addBehaviorSection(list: LinearLayout) = with(hos
         })
         val row = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
 
-        val showChip = nothingChip(host, "SHOW", false) {
+        lateinit var showChip: android.widget.TextView
+        lateinit var hideChip: android.widget.TextView
+        showChip = nothingChip(host, "SHOW", uiState.quickFloatingDesiredVisible) {
             uiActions.showFloatingLyrics()
+            showChip.isSelected = true
+            hideChip.isSelected = false
             refreshFloatingPreview()
+            host.appearance.refresh()
         }
-        val hideChip = nothingChip(host, "HIDE", false) {
+        hideChip = nothingChip(host, "HIDE", !uiState.quickFloatingDesiredVisible) {
             uiActions.hideFloatingLyrics()
+            showChip.isSelected = false
+            hideChip.isSelected = true
             refreshFloatingPreview()
+            host.appearance.refresh()
         }
-        val scopeChip = nothingChip(host, "APP SCOPE", false) {}
+        val scopeChip = nothingChip(host, "APP SCOPE", displayScopeEnabled()) {}
         scopeChip.isEnabled = displayScopeSupported()
+        scopeChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.DISPLAY_SCOPE.name}")
         scopeChip.setOnClickListener {
+            openingPanelId = FloatingPanelId.DISPLAY_SCOPE
             activeDisplayScopePanelRefresh = openPanel(
                 scopeChip,
                 getString(R.string.ui_display_scope),
@@ -131,8 +141,10 @@ internal fun FloatingPageScope.addBehaviorSection(list: LinearLayout) = with(hos
         }
         panelOpeners[FloatingPanelId.DISPLAY_SCOPE] = { scopeChip.performClick() }
 
-        val autoHideChip = nothingChip(host, "AUTO-HIDE OPTIONS", false) {}
+        val autoHideChip = nothingChip(host, "AUTO-HIDE OPTIONS", autoHideWhenPausedEnabled() || autoHideWhenLyricsUnavailableEnabled()) {}
+        autoHideChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.AUTO_HIDE.name}")
         autoHideChip.setOnClickListener {
+            openingPanelId = FloatingPanelId.AUTO_HIDE
             openPanel(autoHideChip, getString(R.string.ui_auto_hide), "") {
                 addView(
                     panelSwitch(
@@ -157,6 +169,13 @@ internal fun FloatingPageScope.addBehaviorSection(list: LinearLayout) = with(hos
             }
         }
         panelOpeners[FloatingPanelId.AUTO_HIDE] = { autoHideChip.performClick() }
+        chipRefreshCallbacks += {
+            showChip.isSelected = uiState.quickFloatingDesiredVisible
+            hideChip.isSelected = !uiState.quickFloatingDesiredVisible
+            scopeChip.isSelected = displayScopeEnabled()
+            autoHideChip.isSelected = autoHideWhenPausedEnabled() || autoHideWhenLyricsUnavailableEnabled()
+            host.appearance.refresh()
+        }
 
         listOf(showChip, hideChip, scopeChip, autoHideChip).forEachIndexed { idx, chip ->
             val lp = LinearLayout.LayoutParams(

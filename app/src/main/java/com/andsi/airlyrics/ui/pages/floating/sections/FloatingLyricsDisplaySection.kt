@@ -68,9 +68,9 @@ internal fun FloatingPageScope.addLyricsDisplaySection(list: LinearLayout) = wit
             val chip = nothingChip(host, localizedLyricsLineModeTitle(mode).uppercase(), mode == currentLineMode) {
                 currentLineMode = mode
                 lineChips.forEach { (m, view) -> view.isSelected = (m == currentLineMode) }
-                host.appearance.refresh()
                 setLyricsLineDisplayMode(mode)
                 applyLyricsDisplaySettingsChanged()
+                host.appearance.refresh()
             }
             val lp = LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -100,6 +100,7 @@ internal fun FloatingPageScope.addLyricsDisplaySection(list: LinearLayout) = wit
         ) { idx ->
             applyFloatingGravity(gravities[idx])
             refreshFloatingPreview()
+            refreshFloatingSettingTiles()
         })
 
         addView(spacer(host, 12))
@@ -108,7 +109,9 @@ internal fun FloatingPageScope.addLyricsDisplaySection(list: LinearLayout) = wit
         })
         val moreRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
         val contentChip = nothingChip(host, "CONTENT & SCRIPT", false) {}
+        contentChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.CONTENT.name}")
         contentChip.setOnClickListener {
+            openingPanelId = FloatingPanelId.CONTENT
             openPanel(contentChip, getString(R.string.ui_content), "") {
                 addContentControls(this)
             }
@@ -116,12 +119,18 @@ internal fun FloatingPageScope.addLyricsDisplaySection(list: LinearLayout) = wit
         panelOpeners[FloatingPanelId.CONTENT] = { contentChip.performClick() }
 
         val offsetChip = nothingChip(host, "LYRICS OFFSET", false) {}
+        offsetChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.OFFSET.name}")
         offsetChip.setOnClickListener {
+            openingPanelId = FloatingPanelId.OFFSET
             openPanel(offsetChip, getString(R.string.ui_lyrics_offset), "") {
                 addOffsetControls(this)
             }
         }
         panelOpeners[FloatingPanelId.OFFSET] = { offsetChip.performClick() }
+        chipRefreshCallbacks += {
+            contentChip.text = "CONTENT  ·  ${localizedScriptPreferenceTitle(scriptPreference()).uppercase()}"
+            offsetChip.text = "OFFSET  ·  ${currentLyricsOffsetSummary().uppercase()}"
+        }
 
         moreRow.addView(contentChip)
         moreRow.addView(offsetChip, LinearLayout.LayoutParams(

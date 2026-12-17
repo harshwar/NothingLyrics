@@ -3,7 +3,9 @@ package com.andsi.airlyrics.ui.pages.floating.sections
 import android.graphics.Color
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.andsi.airlyrics.R
+import com.andsi.airlyrics.ui.state.FloatingPanelId
 import com.andsi.airlyrics.core.color.AirColorUtils
 import com.andsi.airlyrics.core.model.FloatingLyricsFontWeight
 import com.andsi.airlyrics.core.model.FloatingLyricsRotation
@@ -51,24 +53,28 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
         addView(label(host, getString(R.string.ui_skin_preset) + " & " + getString(R.string.ui_text_color), host.colorTextMuted))
         val col = chipColumn()
 
-        lateinit var presetChip: View
+        lateinit var presetChip: TextView
         presetChip = nothingChip(
             host,
             "${getString(R.string.ui_skin_preset)}  ·  ${localizedPresetTitle(style().presetName)}",
             false
         ) {
+            openingPanelId = FloatingPanelId.PRESET
             openPanel(presetChip, getString(R.string.ui_skin_preset), "") {
                 addView(presetGrid())
             }
         }
+        presetChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.PRESET.name}")
+        panelOpeners[FloatingPanelId.PRESET] = { presetChip.performClick() }
         addChipRow(col, presetChip)
 
-        lateinit var textColorChip: View
+        lateinit var textColorChip: TextView
         textColorChip = nothingChip(
             host,
             "${getString(R.string.ui_text_color)}  ·  ${compactColorSummary(style().textColor)}",
             false
         ) {
+            openingPanelId = FloatingPanelId.TEXT_COLOR
             val navigation = FloatingPanelNavigation()
             openStylePanel(
                 textColorChip,
@@ -90,14 +96,17 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                 ))
             }
         }
+        textColorChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.TEXT_COLOR.name}")
+        panelOpeners[FloatingPanelId.TEXT_COLOR] = { textColorChip.performClick() }
         addChipRow(col, textColorChip)
 
-        lateinit var bgChip: View
+        lateinit var bgChip: TextView
         bgChip = nothingChip(
             host,
             "${getString(R.string.ui_background_bubble)}  ·  ${getString(if (style().backgroundEnabled) R.string.ui_on else R.string.ui_off)}",
             style().backgroundEnabled
         ) {
+            openingPanelId = FloatingPanelId.BACKGROUND
             val navigation = FloatingPanelNavigation()
             openStylePanel(
                 bgChip,
@@ -153,14 +162,17 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                 ))
             }
         }
+        bgChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.BACKGROUND.name}")
+        panelOpeners[FloatingPanelId.BACKGROUND] = { bgChip.performClick() }
         addChipRow(col, bgChip)
 
-        lateinit var shadowChip: View
+        lateinit var shadowChip: TextView
         shadowChip = nothingChip(
             host,
             "${getString(R.string.ui_shadow_stroke)}  ·  ${getString(R.string.ui_radius)} ${style().shadowRadius.toInt()}",
             style().shadowRadius > 0f
         ) {
+            openingPanelId = FloatingPanelId.SHADOW
             val navigation = FloatingPanelNavigation()
             openStylePanel(
                 shadowChip,
@@ -205,7 +217,20 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                 ))
             }
         }
+        shadowChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.SHADOW.name}")
+        panelOpeners[FloatingPanelId.SHADOW] = { shadowChip.performClick() }
         addChipRow(col, shadowChip)
+
+        chipRefreshCallbacks += {
+            val s = style()
+            presetChip.text = "${getString(R.string.ui_skin_preset)}  ·  ${localizedPresetTitle(s.presetName)}"
+            textColorChip.text = "${getString(R.string.ui_text_color)}  ·  ${compactColorSummary(s.textColor)}"
+            bgChip.text = "${getString(R.string.ui_background_bubble)}  ·  ${getString(if (s.backgroundEnabled) R.string.ui_on else R.string.ui_off)}"
+            bgChip.isSelected = s.backgroundEnabled
+            shadowChip.text = "${getString(R.string.ui_shadow_stroke)}  ·  ${getString(R.string.ui_radius)} ${s.shadowRadius.toInt()}"
+            shadowChip.isSelected = s.shadowRadius > 0f
+            host.appearance.refresh()
+        }
 
         addView(col)
     })
@@ -214,12 +239,13 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
         addView(label(host, getString(R.string.ui_font) + " & " + getString(R.string.ui_window_layout), host.colorTextMuted))
         val col = chipColumn()
 
-        lateinit var textSizeChip: View
+        lateinit var textSizeChip: TextView
         textSizeChip = nothingChip(
             host,
             "${getString(R.string.ui_font_size)}  ·  ${style().textSizeSp.toInt()} sp",
             false
         ) {
+            openingPanelId = FloatingPanelId.TEXT_SIZE
             openStylePanel(
                 textSizeChip,
                 getString(R.string.ui_font_size),
@@ -235,14 +261,17 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                 ) { style, value -> style.copy(textSizeSp = value.toFloat()) })
             }
         }
+        textSizeChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.TEXT_SIZE.name}")
+        panelOpeners[FloatingPanelId.TEXT_SIZE] = { textSizeChip.performClick() }
         addChipRow(col, textSizeChip)
 
-        lateinit var fontChip: View
+        lateinit var fontChip: TextView
         fontChip = nothingChip(
             host,
             "${getString(R.string.ui_font)}  ·  ${fontFamilySubtitle()}",
             false
         ) {
+            openingPanelId = FloatingPanelId.FONT
             val navigation = FloatingPanelNavigation()
             openStylePanel(
                 fontChip,
@@ -267,14 +296,17 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                 addView(manager)
             }
         }
+        fontChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.FONT.name}")
+        panelOpeners[FloatingPanelId.FONT] = { fontChip.performClick() }
         addChipRow(col, fontChip)
 
-        lateinit var fontWeightChip: View
+        lateinit var fontWeightChip: TextView
         fontWeightChip = nothingChip(
             host,
             "${getString(R.string.ui_font_weight)}  ·  ${fontWeightSubtitle()}",
             false
         ) {
+            openingPanelId = FloatingPanelId.FONT_WEIGHT
             openStylePanel(
                 fontWeightChip,
                 getString(R.string.ui_font_weight),
@@ -290,14 +322,17 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                 ) { style, level -> style.copy(fontWeight = FloatingLyricsFontWeight.fromLevel(level)) })
             }
         }
+        fontWeightChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.FONT_WEIGHT.name}")
+        panelOpeners[FloatingPanelId.FONT_WEIGHT] = { fontWeightChip.performClick() }
         addChipRow(col, fontWeightChip)
 
-        lateinit var opacityChip: View
+        lateinit var opacityChip: TextView
         opacityChip = nothingChip(
             host,
             "${getString(R.string.ui_font_opacity)}  ·  ${fontOpacitySubtitle()}",
             false
         ) {
+            openingPanelId = FloatingPanelId.TEXT_OPACITY
             openStylePanel(
                 opacityChip,
                 getString(R.string.ui_font_opacity),
@@ -317,14 +352,17 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                 })
             }
         }
+        opacityChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.TEXT_OPACITY.name}")
+        panelOpeners[FloatingPanelId.TEXT_OPACITY] = { opacityChip.performClick() }
         addChipRow(col, opacityChip)
 
-        lateinit var windowLayoutChip: View
+        lateinit var windowLayoutChip: TextView
         windowLayoutChip = nothingChip(
             host,
             "${getString(R.string.ui_window_layout)}  ·  ${getString(R.string.ui_width)} ${style().maxWidthPercent}%",
             false
         ) {
+            openingPanelId = FloatingPanelId.WINDOW_LAYOUT
             openStylePanel(
                 windowLayoutChip,
                 getString(R.string.ui_window_layout),
@@ -362,7 +400,18 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
                 ) { style, value -> style.copy(paddingVerticalDp = value) })
             }
         }
+        windowLayoutChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.WINDOW_LAYOUT.name}")
+        panelOpeners[FloatingPanelId.WINDOW_LAYOUT] = { windowLayoutChip.performClick() }
         addChipRow(col, windowLayoutChip)
+
+        chipRefreshCallbacks += {
+            val s = style()
+            textSizeChip.text = "${getString(R.string.ui_font_size)}  ·  ${s.textSizeSp.toInt()} sp"
+            fontChip.text = "${getString(R.string.ui_font)}  ·  ${fontFamilySubtitle(s.fontFamily)}"
+            fontWeightChip.text = "${getString(R.string.ui_font_weight)}  ·  ${fontWeightSubtitle(s.fontWeight)}"
+            opacityChip.text = "${getString(R.string.ui_font_opacity)}  ·  ${fontOpacitySubtitle(s.textColor)}"
+            windowLayoutChip.text = "${getString(R.string.ui_window_layout)}  ·  ${getString(R.string.ui_width)} ${s.maxWidthPercent}%"
+        }
 
         addView(col)
     })

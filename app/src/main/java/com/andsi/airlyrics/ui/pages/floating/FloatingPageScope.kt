@@ -50,6 +50,7 @@ internal class FloatingPageScope(
     internal var openingPanelId: FloatingPanelId? = null
     internal var restoringPanel = false
     internal val panelOpeners = mutableMapOf<FloatingPanelId, () -> Unit>()
+    internal val chipRefreshCallbacks = mutableListOf<() -> Unit>()
     private val tileHintSamples by lazy { host.resources.getStringArray(R.array.ui_floating_tile_hints).toList() }
     private val pendingTileHints = ArrayDeque<String>()
     private var lastTileHint: String? = null
@@ -431,6 +432,7 @@ internal class FloatingPageScope(
             autoHideSummary()
         )
         updateFloatingTileSubtitle(host.getString(R.string.ui_display_scope), host.displayScopeSummary())
+        chipRefreshCallbacks.forEach { it() }
         activeStylePanel?.updateActions(latestStyle)
     }
 

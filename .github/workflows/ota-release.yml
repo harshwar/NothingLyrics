@@ -104,7 +104,7 @@ jobs:
           {
             "versionCode": ${{ steps.meta.outputs.version_code }},
             "versionName": "${{ steps.meta.outputs.version_name }}",
-            "apkUrl": "https://github.com/harshwar/NothingLyrics/releases/latest/download/NothingLyrics-arm64.apk",
+            "apkUrl": "https://github.com/harshwar/NothingLyrics/releases/download/v${{ steps.meta.outputs.version_name }}/NothingLyrics-arm64.apk",
             "sha256": "${{ steps.meta.outputs.sha256 }}"
           }
           EOF

@@ -104,7 +104,8 @@ object AppUpdateChecker {
         require(url.startsWith("http://") || url.startsWith("https://")) {
             "Set a valid update manifest URL first"
         }
-        val json = JSONObject(httpGetText(url))
+        val sep = if ('?' in url) '&' else '?'
+        val json = JSONObject(httpGetText("$url${sep}t=${System.currentTimeMillis()}"))
         val remoteCode = json.optInt("versionCode", 0)
         val remoteName = json.optString("versionName", remoteCode.toString())
         val apkUrl = json.optString("apkUrl")
@@ -156,6 +157,19 @@ object AppUpdateChecker {
         }
         if (out.exists()) out.delete()
         check(tmp.renameTo(out))
+        val archiveInfo = context.packageManager.getPackageArchiveInfo(out.absolutePath, 0)
+            ?: run {
+                out.delete()
+                error("Downloaded file is not a valid APK")
+            }
+        if (archiveInfo.packageName != BuildConfig.APPLICATION_ID) {
+            out.delete()
+            error("APK package mismatch (${archiveInfo.packageName})")
+        }
+        if (archiveInfo.longVersionCode <= BuildConfig.VERSION_CODE.toLong()) {
+            out.delete()
+            error("Update blocked: APK v${archiveInfo.longVersionCode} is not newer than installed v${BuildConfig.VERSION_CODE}")
+        }
         onProgress(100)
 
         val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.fileprovider", out)

@@ -65,6 +65,20 @@ object BlackScreenLyricsBus {
         }
     }
 
+    @Volatile
+    private var manualRestartPendingAtMs: Long = 0L
+
+    fun markManualRestartPending() {
+        manualRestartPendingAtMs = android.os.SystemClock.uptimeMillis()
+    }
+
+    fun consumeManualRestartPending(windowMs: Long = 5000L): Boolean {
+        val markedAt = manualRestartPendingAtMs
+        if (markedAt <= 0L) return false
+        manualRestartPendingAtMs = 0L
+        return android.os.SystemClock.uptimeMillis() - markedAt <= windowMs
+    }
+
     fun setLoading(loading: Boolean, title: String? = null, artist: String? = null, song: SongIdentity? = null) {
         val prev = _state.value
         _state.value = prev.copy(

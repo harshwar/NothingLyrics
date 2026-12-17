@@ -70,7 +70,11 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
 
     val song = media.toSongIdentity()
     val wasSameSong = !currentMedia.isEmpty && currentMedia.toSongIdentity().matchesTitleAndArtist(song)
-    if (!wasSameSong) {
+    val prevEstimatedPos = maxOf(currentMedia.positionMs, playbackClock.estimatedPositionMs())
+    val restartedSameSong = wasSameSong &&
+        (media.positionMs + 2500L < prevEstimatedPos || (prevEstimatedPos > 2500L && media.positionMs < 2500L))
+    val manualRestart = com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.consumeManualRestartPending()
+    if (!wasSameSong || restartedSameSong || manualRestart) {
         playbackClock.reset()
         showTrackLoadingCard(media, holdMinMs = 2000L)
         syncHandler.removeCallbacksAndMessages(INTRO_HOLD_TOKEN)

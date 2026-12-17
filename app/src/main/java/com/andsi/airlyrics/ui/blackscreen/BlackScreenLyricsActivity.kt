@@ -645,6 +645,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         val controls = controller.transportControls
         when (action) {
             MediaAction.PREVIOUS -> {
+                BlackScreenLyricsBus.markManualRestartPending()
                 controls.skipToPrevious()
                 showHudFeedback("« PREV")
             }
