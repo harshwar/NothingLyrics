@@ -84,11 +84,18 @@ open class FloatingLyricsService : Service() {
         wordByWordAnimationModeProvider = { LyricsSettingsStore.getWordByWordAnimationMode(this) },
         wordByWordLyricsEnabledProvider = { LyricsSettingsStore.isWordByWordLyricsEnabled(this) },
         wordByWordHighlightColorProvider = {
-            val theme = ThemeStateHolder.current()
-            AirColorUtils.multiplyAlpha(
-                theme.overlaySungWords,
-                Color.alpha(theme.overlayActiveLyric)
-            )
+            val currentStyle = renderedStyle ?: FloatingLyricsStyleStore.getStyle(this)
+            val baseHighlight = if (currentStyle.wordByWordHighlightColor != 0) {
+                currentStyle.wordByWordHighlightColor
+            } else {
+                ThemeStateHolder.current().overlaySungWords
+            }
+            val textColor = if (currentStyle.textColor != 0) {
+                currentStyle.textColor
+            } else {
+                ThemeStateHolder.current().overlayActiveLyric
+            }
+            AirColorUtils.multiplyAlpha(baseHighlight, Color.alpha(textColor))
         },
         noTranslationTextProvider = { getString(R.string.ui_no_translation_for_this_lyric) },
         durationMsProvider = { currentMedia.durationMs },

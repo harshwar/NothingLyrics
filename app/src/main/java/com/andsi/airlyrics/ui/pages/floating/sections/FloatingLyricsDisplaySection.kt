@@ -108,16 +108,6 @@ internal fun FloatingPageScope.addLyricsDisplaySection(list: LinearLayout) = wit
             host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
         })
         val moreRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
-        val contentChip = nothingChip(host, "CONTENT & SCRIPT", false) {}
-        contentChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.CONTENT.name}")
-        contentChip.setOnClickListener {
-            openingPanelId = FloatingPanelId.CONTENT
-            openPanel(contentChip, getString(R.string.ui_content), "") {
-                addContentControls(this)
-            }
-        }
-        panelOpeners[FloatingPanelId.CONTENT] = { contentChip.performClick() }
-
         val offsetChip = nothingChip(host, "LYRICS OFFSET", false) {}
         offsetChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.OFFSET.name}")
         offsetChip.setOnClickListener {
@@ -128,15 +118,10 @@ internal fun FloatingPageScope.addLyricsDisplaySection(list: LinearLayout) = wit
         }
         panelOpeners[FloatingPanelId.OFFSET] = { offsetChip.performClick() }
         chipRefreshCallbacks += {
-            contentChip.text = "CONTENT  ·  ${localizedScriptPreferenceTitle(scriptPreference()).uppercase()}"
             offsetChip.text = "OFFSET  ·  ${currentLyricsOffsetSummary().uppercase()}"
         }
 
-        moreRow.addView(contentChip)
-        moreRow.addView(offsetChip, LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { marginStart = host.dp(8) })
+        moreRow.addView(offsetChip)
         addView(android.widget.HorizontalScrollView(host).apply {
             isHorizontalScrollBarEnabled = false
             addView(moreRow)

@@ -122,6 +122,7 @@ internal class MainViewRenderer(
                 }
             }
             Page.FLOATING -> createFloatingPage(host)
+            Page.BLACK_SCREEN -> com.andsi.airlyrics.ui.pages.blackscreen.createBlackScreenSettingsPage(host)
             Page.SETTINGS -> createSettingsPage(
                 host,
                 animateChildren = shouldAnimateSettings &&

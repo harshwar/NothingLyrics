@@ -52,8 +52,11 @@ internal class CurrentMediaBinding(
     private val title: MediaRollingTextSlot,
     private val artist: MediaRollingTextSlot,
     private val artwork: MediaArtworkSwap,
-    private val progressBar: DottedProgressBarView,
-    private val elapsedView: TextView
+    private val seekBar: DottedSliderView,
+    private val elapsedView: TextView,
+    private val durationView: TextView,
+    private val playPauseBtn: TextView,
+    private val isSeeking: () -> Boolean
 ) {
     fun update(state: MediaPageState) = with(host) {
         val controller = state.selectedController ?: return@with
@@ -70,7 +73,11 @@ internal class CurrentMediaBinding(
             uri = state.selectedArtworkUri,
             isDark = isDarkTheme()
         )
-        updatePlaybackProgress(controller, progressBar, elapsedView)
+        val isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
+        playPauseBtn.text = if (isPlaying) "PAUSE" else "PLAY"
+        if (!isSeeking()) {
+            updatePlaybackProgress(controller, seekBar, elapsedView, durationView)
+        }
     }
 
     fun finish() {
@@ -80,18 +87,23 @@ internal class CurrentMediaBinding(
     }
 }
 
+private fun formatMediaTime(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    return "%02d:%02d".format(java.util.Locale.ROOT, totalSec / 60L, totalSec % 60L)
+}
+
 private fun updatePlaybackProgress(
     controller: android.media.session.MediaController,
-    progressBar: DottedProgressBarView,
-    elapsedView: TextView
+    seekBar: DottedSliderView,
+    elapsedView: TextView,
+    durationView: TextView
 ) {
     val posMs = controller.playbackState?.position?.coerceAtLeast(0L) ?: 0L
     val durMs = controller.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
-    progressBar.progress = if (durMs > 0L) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
-    val totalSec = posMs / 1000L
-    val min = totalSec / 60L
-    val sec = totalSec % 60L
-    elapsedView.text = "%02d:%02d".format(min, sec)
+    seekBar.isEnabled = durMs > 0L
+    seekBar.value = if (durMs > 0L) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
+    elapsedView.text = formatMediaTime(posMs)
+    durationView.text = if (durMs > 0L) formatMediaTime(durMs) else "--:--"
 }
 
 internal fun createMediaPage(
@@ -150,20 +162,76 @@ internal fun createMediaPage(
                 addView(artworkView)
             })
             val elapsedView = TextView(activity).apply {
-                applyDisplayStyle(activity, sizeSp = 32f)
+                applyDisplayStyle(activity, sizeSp = 28f)
                 bindAppearance(this) { it.setTextColor(colorTextStrong) }
-                setPadding(0, dp(12), 0, dp(6))
             }
-            val progressBar = DottedProgressBarView(activity).apply {
+            val durationView = TextView(activity).apply {
+                applyCaptionStyle(activity, sizeSp = 13f, uppercase = true)
+                bindAppearance(this) { it.setTextColor(colorTextMuted) }
+            }
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.BOTTOM
+                setPadding(0, dp(12), 0, dp(4))
+                addView(elapsedView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(durationView)
+            })
+            var userSeeking = false
+            val seekBar = DottedSliderView(activity).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    dp(20)
+                    dp(36)
                 )
                 bindAppearance(this) { it.invalidate() }
+                onDragStart = { userSeeking = true }
+                onValueChanged = { frac ->
+                    if (userSeeking) {
+                        val durMs = selectedController.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+                        if (durMs > 0L) elapsedView.text = formatMediaTime((frac * durMs).toLong())
+                    }
+                }
+                onDragEnd = {
+                    val durMs = selectedController.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+                    if (durMs > 0L) {
+                        runCatching { selectedController.transportControls.seekTo((value * durMs).toLong()) }
+                    }
+                    userSeeking = false
+                }
+                onDragCancel = { userSeeking = false }
             }
-            updatePlaybackProgress(selectedController, progressBar, elapsedView)
-            addView(elapsedView)
-            addView(progressBar)
+            updatePlaybackProgress(selectedController, seekBar, elapsedView, durationView)
+            addView(seekBar)
+
+            val prevBtn = secondaryActionButton(activity, "PREV") {
+                com.andsi.airlyrics.core.logging.AppLogStore.log("Media", "Previous pressed")
+                runCatching { selectedController.transportControls.skipToPrevious() }
+            }
+            lateinit var playPauseBtn: TextView
+            playPauseBtn = secondaryActionButton(activity, if (isPlaying) "PAUSE" else "PLAY") {
+                val playingNow = selectedController.playbackState?.state == PlaybackState.STATE_PLAYING
+                com.andsi.airlyrics.core.logging.AppLogStore.log("Media", if (playingNow) "Pause pressed" else "Play pressed")
+                runCatching {
+                    if (playingNow) selectedController.transportControls.pause()
+                    else selectedController.transportControls.play()
+                }
+                playPauseBtn.text = if (playingNow) "PLAY" else "PAUSE"
+            }
+            val nextBtn = secondaryActionButton(activity, "NEXT") {
+                com.andsi.airlyrics.core.logging.AppLogStore.log("Media", "Next pressed")
+                runCatching { selectedController.transportControls.skipToNext() }
+            }
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(8), 0, 0)
+                addView(prevBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = dp(6)
+                })
+                addView(playPauseBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f).apply {
+                    marginEnd = dp(6)
+                })
+                addView(nextBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            })
+
             artworkView.show(artworkBitmap, artworkUri, trackKey)
             ColourEngineController.onMediaUpdated(
                 context = activity,
@@ -172,7 +240,10 @@ internal fun createMediaPage(
                 uri = artworkUri,
                 isDark = isDarkTheme()
             )
-            currentMedia = CurrentMediaBinding(activity, titleView, artistView, artworkView, progressBar, elapsedView)
+            currentMedia = CurrentMediaBinding(
+                activity, titleView, artistView, artworkView,
+                seekBar, elapsedView, durationView, playPauseBtn, { userSeeking }
+            )
         } else {
             ColourEngineController.onMediaUpdated(
                 context = activity,

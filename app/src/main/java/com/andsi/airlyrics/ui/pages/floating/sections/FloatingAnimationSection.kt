@@ -75,48 +75,6 @@ internal fun FloatingPageScope.addAnimationSection(list: LinearLayout) = with(ho
             applyWordByWordLyricsChanged(idx == 1)
         })
 
-        val vizSettings = VisualizerSettingsStore.load(host)
-        addView(spacer(host, 12))
-        val adaptiveLabel = label(
-            host,
-            "ADAPTIVE MOTION (${(vizSettings.adaptiveMotionStrength * 100).roundToInt()}%)",
-            host.colorTextMuted
-        ).apply {
-            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
-        }
-        addView(adaptiveLabel)
-        val strengthRow = LinearLayout(host).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            isVisible = vizSettings.adaptiveMotionEnabled
-            val seek = SeekBar(host).apply {
-                max = 100
-                progress = (vizSettings.adaptiveMotionStrength * 100).roundToInt().coerceIn(0, 100)
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                        adaptiveLabel.text = "ADAPTIVE MOTION ($progress%)"
-                        if (fromUser) {
-                            VisualizerSettingsStore.update(host) { it.copy(adaptiveMotionStrength = progress / 100f) }
-                        }
-                    }
-                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-                })
-            }
-            addView(seek, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        }
-        addView(nothingSegmentedControl(
-            host = host,
-            options = listOf("OFF", "ON"),
-            selectedIndex = if (vizSettings.adaptiveMotionEnabled) 1 else 0
-        ) { idx ->
-            val enabled = idx == 1
-            strengthRow.isVisible = enabled
-            VisualizerSettingsStore.update(host) { it.copy(adaptiveMotionEnabled = enabled) }
-        })
-        addView(spacer(host, 6))
-        addView(strengthRow)
-
         addView(spacer(host, 12))
         addView(label(host, "CUSTOMIZE", host.colorTextMuted).apply {
             host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }

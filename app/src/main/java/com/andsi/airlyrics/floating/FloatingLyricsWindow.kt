@@ -538,7 +538,7 @@ internal class FloatingLyricsWindow(
             FloatingLyricsFontStore.applyTypeface(view, style.fontFamily, style.fontWeight, style.customFontId)
         }
         val theme = ThemeStateHolder.current()
-        val activeTextColor = theme.overlayActiveLyric
+        val activeTextColor = if (style.textColor != 0) style.textColor else theme.overlayActiveLyric
         if (force || previous?.textColor != style.textColor || view.currentTextColor != activeTextColor) {
             view.setTextColor(activeTextColor)
         }
@@ -552,9 +552,9 @@ internal class FloatingLyricsWindow(
             style.backgroundEnabled
         }
         val textAlpha = Color.alpha(activeTextColor)
-        if (!effectivePanelMode) {
-            val haloRadius = if (style.shadowRadius > 0f) style.shadowRadius else 4f * windowContext.resources.displayMetrics.density
-            view.setShadowLayer(haloRadius, 0f, 0f, AirColorUtils.multiplyAlpha(theme.overlayHalo, textAlpha))
+        if (style.shadowRadius > 0f && Color.alpha(style.shadowColor) > 0) {
+            val haloRadius = style.shadowRadius * windowContext.resources.displayMetrics.density
+            view.setShadowLayer(haloRadius, 0f, 0f, AirColorUtils.multiplyAlpha(style.shadowColor, textAlpha))
         } else {
             view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
@@ -612,13 +612,18 @@ internal class FloatingLyricsWindow(
             GradientDrawable().apply {
                 val radiusDp = if (frame.layout.cornerRadiusDp > 0) frame.layout.cornerRadiusDp else 20
                 cornerRadius = dp(radiusDp).toFloat()
-                val panelColor = if (style.backgroundAlpha in 1..255) {
-                    AirColorUtils.withAlpha(theme.overlayPanelBg, style.backgroundAlpha)
-                } else {
-                    theme.overlayPanelBg
+                val baseBg = if (style.backgroundColor != 0) style.backgroundColor else theme.overlayPanelBg
+                val panelColor = when (style.backgroundAlpha.coerceIn(0, 255)) {
+                    0 -> Color.TRANSPARENT
+                    255 -> AirColorUtils.opaqueRgb(baseBg)
+                    else -> AirColorUtils.withAlpha(baseBg, style.backgroundAlpha)
                 }
                 setColor(panelColor)
-                setStroke((1f * density).roundToInt().coerceAtLeast(1), theme.overlayPanelOutline)
+                if (style.backgroundAlpha > 0) {
+                    setStroke((1f * density).roundToInt().coerceAtLeast(1), theme.overlayPanelOutline)
+                } else {
+                    setStroke(0, Color.TRANSPARENT)
+                }
             }
         } else null
         val window = overlayDialog?.window

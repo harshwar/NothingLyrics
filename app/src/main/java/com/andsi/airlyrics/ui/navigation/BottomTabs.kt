@@ -163,6 +163,7 @@ internal fun createBottomTabs(activity: MainUiHost): View = with(activity) {
 
     addTab(activity, bar, Page.MEDIA, R.string.ui_media)
     addTab(activity, bar, Page.FLOATING, R.string.ui_floating)
+    addTab(activity, bar, Page.BLACK_SCREEN, R.string.ui_black_screen)
     addTab(activity, bar, Page.SETTINGS, R.string.ui_settings)
 
     shell.addView(tabHighlight)
@@ -291,6 +292,7 @@ private fun MainUiHost.tabContent(page: Page): TabContent {
     } else when (page) {
         Page.MEDIA -> R.string.ui_media
         Page.FLOATING -> R.string.ui_floating
+        Page.BLACK_SCREEN -> R.string.ui_black_screen
         Page.SETTINGS -> R.string.ui_settings
     }
     return TabContent(

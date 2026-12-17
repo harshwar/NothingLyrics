@@ -518,6 +518,7 @@ internal class MainGraph(
         val permissionRebuildRequired = when (latest.currentPage) {
             Page.MEDIA -> notificationListenerChanged
             Page.FLOATING -> overlayPermissionChanged
+            Page.BLACK_SCREEN -> false
             Page.SETTINGS -> latest.settingsSubPage == SettingsSubPage.HOME ||
                 latest.settingsSubPage == SettingsSubPage.SYSTEM
         } && (overlayPermissionChanged || postNotificationsChanged ||

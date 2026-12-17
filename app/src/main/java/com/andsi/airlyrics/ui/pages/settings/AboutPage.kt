@@ -216,7 +216,16 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0.5
+private const val WHATS_NEW_SINCE_V2_TEXT = """v2.1
+• Added interactive seekbar & PREV / PLAY-PAUSE / NEXT transport controls on the Media screen.
+• Separated Black Screen & Visualizer settings into its own 4th bottom tab (Media, Floating, Black Screen, Settings).
+• Added top Search bar & collapsible dropdown categories across Floating, Black Screen, and Settings; enlarged buttons and chips.
+• Fixed Background Bubble 100% opacity, custom background/text colors, Shadow/Stroke live rendering, and Word Highlight Color & Glow.
+• Bundled Geist Sans, Doto, Space Mono, and Space Mono Bold in the Floating font picker; added inline window layout sliders (width, corner radius, padding).
+• Removed Content Conversion from Floating Lyric Display.
+• Replaced random 20 Hz shake with uniform 120 Hz SpringAnimation vertical kick bounce & symmetric drop micro-wobble.
+
+v2.0.5
 • Fixed missed beats between 20 Hz capture/render loops (pendingBeat latch, raw bass flux, faster AGC).
 • Musical shake tiers: light & tight on steady grooves, progressive on build-ups, impactful up to 9dp on drops.
 • Made Check Update main-thread handler resilient when view detaches mid-check.

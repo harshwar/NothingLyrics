@@ -25,45 +25,70 @@ internal fun createSettingsHomePage(activity: MainUiHost, animateChildren: Boole
     val lyricsSettings = lyricsSettingsState()
 
     container.addView(settingsHomeHeader())
+    val filterCallbacks = mutableListOf<(String) -> Unit>()
+    container.addView(nothingSearchBar(activity, "Search settings...") { query ->
+        filterCallbacks.forEach { it(query) }
+    })
     val categories = ResponsiveColumns(activity)
 
-    categories.addLeading(
-        settingsCategoryCard(
-            title = getString(R.string.ui_lyrics),
-            subtitle = getString(R.string.ui_lyrics_settings_summary),
-            status = "${localizedLyricsSourceList(lyricsSettings.selectedLyricsSources)} · ${getString(if (lyricsSettings.autoSaveLocal) R.string.ui_auto_save else R.string.ui_no_auto_save)}",
-            iconRes = R.drawable.ic_air_music_note
-        ) {
-            uiActions.openSettingsSubPage(SettingsSubPage.LYRICS)
+    fun registerCardFilter(view: View, searchText: String) {
+        val hay = searchText.lowercase()
+        filterCallbacks += { q ->
+            val trimmed = q.trim().lowercase()
+            view.visibility = if (trimmed.isEmpty() || hay.contains(trimmed)) View.VISIBLE else View.GONE
         }
-    )
+    }
 
-    categories.addView(
-        settingsCategoryCard(
-            title = getString(R.string.ui_system),
-            subtitle = getString(R.string.ui_overlay_and_notification_permissions),
-            status = permissionSummary(),
-            iconRes = R.drawable.ic_air_shield
-        ) {
-            uiActions.openSettingsSubPage(SettingsSubPage.SYSTEM)
-        }
-    )
+    val lyricsCard = settingsCategoryCard(
+        title = getString(R.string.ui_lyrics),
+        subtitle = getString(R.string.ui_lyrics_settings_summary),
+        status = "${localizedLyricsSourceList(lyricsSettings.selectedLyricsSources)} · ${getString(if (lyricsSettings.autoSaveLocal) R.string.ui_auto_save else R.string.ui_no_auto_save)}",
+        iconRes = R.drawable.ic_air_music_note
+    ) {
+        uiActions.openSettingsSubPage(SettingsSubPage.LYRICS)
+    }
+    registerCardFilter(lyricsCard, "${getString(R.string.ui_lyrics)} ${getString(R.string.ui_lyrics_settings_summary)} cache preview providers")
+    categories.addLeading(lyricsCard)
 
-    categories.addView(
-        settingsCategoryCard(
-            title = "Logs",
-            subtitle = "Button actions, lyrics lookups & update events",
-            status = "${com.andsi.airlyrics.core.logging.AppLogStore.count()} entries",
-            iconRes = R.drawable.ic_air_info
-        ) {
-            com.andsi.airlyrics.core.logging.AppLogStore.log("UI", "Opened Settings -> Logs")
-            uiActions.openSettingsSubPage(SettingsSubPage.LOGS)
-        }
-    )
+    val systemCard = settingsCategoryCard(
+        title = getString(R.string.ui_system),
+        subtitle = getString(R.string.ui_overlay_and_notification_permissions),
+        status = permissionSummary(),
+        iconRes = R.drawable.ic_air_shield
+    ) {
+        uiActions.openSettingsSubPage(SettingsSubPage.SYSTEM)
+    }
+    registerCardFilter(systemCard, "${getString(R.string.ui_system)} ${getString(R.string.ui_overlay_and_notification_permissions)} permissions")
+    categories.addView(systemCard)
 
-    categories.addLeading(aboutSettingsCard())
+    val logsCard = settingsCategoryCard(
+        title = "Logs",
+        subtitle = "Button actions, lyrics lookups & update events",
+        status = "${com.andsi.airlyrics.core.logging.AppLogStore.count()} entries",
+        iconRes = R.drawable.ic_air_info
+    ) {
+        com.andsi.airlyrics.core.logging.AppLogStore.log("UI", "Opened Settings -> Logs")
+        uiActions.openSettingsSubPage(SettingsSubPage.LOGS)
+    }
+    registerCardFilter(logsCard, "logs diagnostics button actions lyrics lookups update events")
+    categories.addView(logsCard)
+
+    val aboutCard = aboutSettingsCard()
+    registerCardFilter(aboutCard, "${getString(R.string.ui_about)} ${getString(R.string.ui_version_project_link_and_changelog)} whats new")
+    categories.addLeading(aboutCard)
     container.addView(categories)
-    container.addView(createAppearanceColoursSection(activity))
+
+    val (appearanceDropdown, appearanceFilter) = nothingDropdownCard(
+        host = activity,
+        title = "App Appearance & Accent",
+        summary = "Theme mode, accent colors, monochrome style",
+        defaultExpanded = false,
+        keywords = "appearance theme accent color dark light nothing red"
+    ) {
+        addView(createAppearanceColoursSection(activity))
+    }
+    filterCallbacks += appearanceFilter
+    container.addView(appearanceDropdown)
     return ResponsivePage(activity, container, "scroll.SETTINGS.HOME").apply {
         if (animateChildren) post { animateChildrenCascade(activity, container) }
     }

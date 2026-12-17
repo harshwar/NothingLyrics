@@ -8,9 +8,11 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import com.andsi.airlyrics.BuildConfig
+import com.andsi.airlyrics.settings.store.FloatingLyricsStyleStore
 import com.andsi.airlyrics.design.visualizer.VisualizerBackgroundMode
 import com.andsi.airlyrics.design.visualizer.VisualizerPattern
 import com.andsi.airlyrics.floating.InterludeStyle
@@ -94,6 +96,44 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
             layoutPrefs.edit().putString("strip_edge", if (idx == 0) "LEFT" else "RIGHT").apply()
             host.applyFloatingStyle(scope.style())
         })
+
+        fun addLayoutSlider(titlePrefix: String, minVal: Int, maxVal: Int, suffix: String, currentVal: Int, onUpdate: (Int) -> Unit) {
+            addView(spacer(host, 12))
+            val lbl = label(host, "$titlePrefix ($currentVal$suffix)", host.colorTextMuted).apply {
+                host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+            }
+            addView(lbl)
+            addView(SeekBar(host).apply {
+                max = maxVal - minVal
+                progress = (currentVal - minVal).coerceIn(0, maxVal - minVal)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        val value = minVal + progress
+                        lbl.text = "$titlePrefix ($value$suffix)"
+                        if (fromUser) {
+                            onUpdate(value)
+                            host.applyFloatingStyle(FloatingLyricsStyleStore.getStyle(host))
+                            scope.refreshFloatingPreview()
+                        }
+                    }
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+                })
+            })
+        }
+
+        addLayoutSlider("WINDOW WIDTH", 45, 100, "%", currentStyle.maxWidthPercent) {
+            FloatingLyricsStyleStore.setMaxWidthPercent(host, it)
+        }
+        addLayoutSlider("CORNER RADIUS", 0, 40, " dp", currentStyle.cornerRadiusDp) {
+            FloatingLyricsStyleStore.setCornerRadius(host, it)
+        }
+        addLayoutSlider("HORIZONTAL PADDING", 4, 40, " dp", currentStyle.paddingHorizontalDp) {
+            FloatingLyricsStyleStore.setPaddingHorizontal(host, it)
+        }
+        addLayoutSlider("VERTICAL PADDING", 4, 32, " dp", currentStyle.paddingVerticalDp) {
+            FloatingLyricsStyleStore.setPaddingVertical(host, it)
+        }
     })
 
     root.addView(nothingSectionHeader(host, "ROMANIZATION"))
@@ -278,58 +318,6 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
         addView(HorizontalScrollView(host).apply {
             isHorizontalScrollBarEnabled = false
             addView(interludeRow)
-        })
-    })
-
-    root.addView(nothingSectionHeader(host, "BLACK-SCREEN & VISUALIZER"))
-    root.addView(card(host) {
-        val vizSettings = VisualizerSettingsStore.load(host)
-        val bgModes = listOf(
-            VisualizerBackgroundMode.PROCEDURAL,
-            VisualizerBackgroundMode.VINYL,
-            VisualizerBackgroundMode.OFF
-        )
-        addView(label(host, "BACKGROUND", host.colorTextMuted).apply {
-            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
-        })
-        addView(nothingSegmentedControl(
-            host = host,
-            options = bgModes.map { it.displayName.uppercase() },
-            selectedIndex = bgModes.indexOf(vizSettings.backgroundMode).coerceAtLeast(0)
-        ) { idx ->
-            VisualizerSettingsStore.update(host) { it.copy(backgroundMode = bgModes[idx]) }
-        })
-
-        addView(spacer(host, 12))
-        addView(label(host, "PATTERN", host.colorTextMuted).apply {
-            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
-        })
-        val patterns = VisualizerPattern.entries
-        var selectedPattern = vizSettings.pattern
-        val patRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
-        val patChips = mutableMapOf<VisualizerPattern, TextView>()
-        patterns.forEachIndexed { index, pat ->
-            val chip = nothingChip(host, pat.displayName.uppercase(), pat == selectedPattern) {
-                selectedPattern = pat
-                patChips.forEach { (p, view) -> view.isSelected = (p == selectedPattern) }
-                host.appearance.refresh()
-                VisualizerSettingsStore.update(host) { it.copy(pattern = pat) }
-            }
-            val lp = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { if (index > 0) marginStart = host.dp(8) }
-            patChips[pat] = chip
-            patRow.addView(chip, lp)
-        }
-        addView(HorizontalScrollView(host).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(patRow)
-        })
-
-        addView(spacer(host, 12))
-        addView(nothingChip(host, "OPEN VISUALIZER DEBUGGER", false) {
-            host.startActivity(Intent(host, VisualizerDebugActivity::class.java))
         })
     })
 

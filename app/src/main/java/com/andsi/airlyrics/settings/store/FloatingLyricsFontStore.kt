@@ -12,6 +12,7 @@ import android.util.AtomicFile
 import android.util.LruCache
 import android.widget.TextView
 import androidx.annotation.RequiresApi
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.TypefaceCompat
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.FloatingFont
@@ -63,6 +64,14 @@ object FloatingLyricsFontStore {
     private data class CachedCatalog(val modified: Long, val length: Long, val catalog: Catalog)
     private val catalogCache = mutableMapOf<String, CachedCatalog>()
 
+    private data class BundledFontSpec(val id: String, val name: String, val resId: Int)
+    private val bundledFonts = listOf(
+        BundledFontSpec("bundled_geist_sans", "Geist Sans", R.font.geist_sans),
+        BundledFontSpec("bundled_doto", "Doto (Nothing Matrix)", R.font.doto),
+        BundledFontSpec("bundled_space_mono", "Space Mono", R.font.space_mono_regular),
+        BundledFontSpec("bundled_space_mono_bold", "Space Mono Bold", R.font.space_mono_bold)
+    )
+
     internal val remoteFonts = listOf(
         FloatingFontDownloadSpec(
             "swei_gothic_sc",
@@ -85,6 +94,10 @@ object FloatingLyricsFontStore {
                 FloatingFontSource.SYSTEM, true))
             if (!catalog.serifRemoved) add(FloatingFont("serif", FloatingLyricsFontFamily.SERIF, null,
                 FloatingFontSource.PRESET, true))
+            bundledFonts.forEach { spec ->
+                add(FloatingFont(spec.id, FloatingLyricsFontFamily.CUSTOM, spec.name,
+                    FloatingFontSource.PRESET, true))
+            }
             listOf(FloatingLyricsFontFamily.ROUNDED, FloatingLyricsFontFamily.HANDWRITING).forEach { family ->
                 val id = family.key
                 add(FloatingFont(id, family, null, FloatingFontSource.DOWNLOAD,
@@ -359,7 +372,7 @@ object FloatingLyricsFontStore {
             context, Typeface.DEFAULT, FloatingLyricsFontWeight.normalize(fontWeight)
         )
         return resolveTypeface(context, entry.family, fontWeight,
-            entry.id.takeIf { entry.source == FloatingFontSource.IMPORTED })
+            entry.id.takeIf { entry.source == FloatingFontSource.IMPORTED || it.startsWith("bundled_") })
     }
 
     fun resolveTypeface(
@@ -379,7 +392,16 @@ object FloatingLyricsFontStore {
         } ?: 0
         val cacheKey = typefaceKey(context, entry?.id ?: "system_default", file, weight, ttcIndex)
         typefaceCache.get(cacheKey)?.let { return@synchronized it }
+        val bundled = entry?.id?.let { fontId -> bundledFonts.firstOrNull { it.id == fontId } }
         val face = when {
+            bundled != null -> {
+                val base = runCatching { ResourcesCompat.getFont(context, bundled.resId) }.getOrNull()
+                if (base != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    Typeface.create(base, weight, false)
+                } else {
+                    base ?: weightedSystemTypeface(context, Typeface.DEFAULT, weight)
+                }
+            }
             file != null -> buildCustomTypeface(context, file, weight, ttcIndex)
                 ?: weightedSystemTypeface(context, Typeface.DEFAULT, weight)
             entry?.family == FloatingLyricsFontFamily.SERIF ->

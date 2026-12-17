@@ -27,6 +27,8 @@ import com.andsi.airlyrics.i18n.localizedOffsetDescription
 import com.andsi.airlyrics.i18n.localizedScriptPreferenceTitle
 import com.andsi.airlyrics.i18n.localizedWordByWordAnimationTitle
 import com.andsi.airlyrics.ui.components.FloatingPanelOverlay
+import com.andsi.airlyrics.ui.components.nothingDropdownCard
+import com.andsi.airlyrics.ui.components.nothingSearchBar
 import com.andsi.airlyrics.ui.components.pageContainer
 import com.andsi.airlyrics.ui.layout.ResponsivePage
 import com.andsi.airlyrics.ui.model.FloatingSettingTile
@@ -130,13 +132,71 @@ internal class FloatingPageScope(
             isVisible = isLyricPreviewVisible
         )
         createdPreviewHandle.cardView.setTag(R.id.interaction_anchor, "floating.preview")
+        val filterCallbacks = mutableListOf<(String) -> Unit>()
+        fun addDropdownCategory(
+            title: String,
+            summary: String,
+            defaultExpanded: Boolean,
+            keywords: String,
+            builder: LinearLayout.() -> Unit
+        ): View {
+            val (dropdown, filterFn) = nothingDropdownCard(
+                host = host,
+                title = title,
+                summary = summary,
+                defaultExpanded = defaultExpanded,
+                keywords = keywords,
+                contentBuilder = builder
+            )
+            filterCallbacks += filterFn
+            return dropdown
+        }
+
         val list = pageContainer(host).apply {
             setPadding(0, dp(FloatingPageTokens.LIST_PADDING_TOP_DP), 0, 0)
-            addView(createOverlayLayoutAndAnimationSection(this@FloatingPageScope))
-            addAppearanceSection(this)
-            addLyricsDisplaySection(this)
-            addAnimationSection(this)
-            addBehaviorSection(this)
+            addView(nothingSearchBar(host, "Search floating settings...") { query ->
+                filterCallbacks.forEach { it(query) }
+            })
+            addView(addDropdownCategory(
+                title = "Window & Updates",
+                summary = "Layout, dimensions, padding, OTA updates",
+                defaultExpanded = true,
+                keywords = "window size width height radius padding spacing alignment layout ota update"
+            ) {
+                addView(createOverlayLayoutAndAnimationSection(this@FloatingPageScope))
+            })
+            addView(addDropdownCategory(
+                title = getString(R.string.ui_appearance),
+                summary = "Preset, font, colors, bubble opacity, shadow, stroke",
+                defaultExpanded = false,
+                keywords = "appearance skin preset font geist doto space mono color background bubble opacity shadow stroke"
+            ) {
+                addAppearanceSection(this)
+            })
+            addView(addDropdownCategory(
+                title = "Lyrics Display",
+                summary = "Line count, alignment, offset, highlight, glow",
+                defaultExpanded = false,
+                keywords = "lyrics display lines single two multi gravity alignment offset highlight glow"
+            ) {
+                addLyricsDisplaySection(this)
+            })
+            addView(addDropdownCategory(
+                title = getString(R.string.ui_animation),
+                summary = "Switch animation, word-by-word, spicy effects",
+                defaultExpanded = false,
+                keywords = "animation switch fade slide spicy word by word"
+            ) {
+                addAnimationSection(this)
+            })
+            addView(addDropdownCategory(
+                title = getString(R.string.ui_behavior),
+                summary = "Position lock, auto-hide, controls & scope",
+                defaultExpanded = false,
+                keywords = "behavior lock auto hide paused controls scope"
+            ) {
+                addBehaviorSection(this)
+            })
         }
 
         list.setTag(R.id.interaction_anchor, "floating.settings")

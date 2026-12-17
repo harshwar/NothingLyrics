@@ -91,8 +91,10 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
 
     var externalAudioProvider: (() -> AudioFeatures?)? = null
     var onSongReactiveFrame: ((shakeXDp: Float, shakeYDp: Float, punchScale: Float, glowNorm: Float) -> Unit)? = null
+    var onBeatKick: ((bounceYDp: Float, wobbleXDp: Float, punchScale: Float) -> Unit)? = null
     private var shakeImpulse = 0f
-    private var shakeAngle = 0f
+    private var dropWobbleImpulse = 0f
+    private var dropWobbleSign = 1f
     private var punchImpulse = 0f
     private var breakdownDim = 1f
     private var prevBass = 0f
@@ -180,26 +182,37 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
                                 }
                             }
                             val hit = rawHit * settings.adaptiveMotionStrength
+                            val isHeavyDrop = tempo.isDrop || rawAudio.beatStrength >= 0.78f
                             if (hit > shakeImpulse) {
                                 shakeImpulse = hit
-                                shakeAngle += 2.39996f
+                                if (isHeavyDrop) {
+                                    dropWobbleSign = -dropWobbleSign
+                                    dropWobbleImpulse = hit * 0.35f * dropWobbleSign
+                                }
                             }
                             val rawPunch = if (isSteadyGroove) 0.012f else (0.016f + rawAudio.bass * 0.020f).coerceAtMost(0.036f)
                             val punch = rawPunch * settings.adaptiveMotionStrength
                             if (punch > punchImpulse) punchImpulse = punch
+                            onBeatKick?.invoke(
+                                hit,
+                                if (isHeavyDrop) dropWobbleImpulse else 0f,
+                                1f + punch
+                            )
                         }
                         prevBass = rawAudio.bass
                         shakeImpulse *= kotlin.math.exp(-dt / 85f)
+                        dropWobbleImpulse *= kotlin.math.exp(-dt / 85f)
                         punchImpulse *= kotlin.math.exp(-dt / 110f)
                         val glow = (rawAudio.mid * 0.6f + rawAudio.bass * 0.4f).coerceIn(0f, 1f)
                         onSongReactiveFrame?.invoke(
-                            kotlin.math.cos(shakeAngle) * shakeImpulse,
-                            kotlin.math.sin(shakeAngle) * shakeImpulse,
+                            dropWobbleImpulse,
+                            shakeImpulse,
                             1f + punchImpulse,
                             glow
                         )
                     } else {
                         shakeImpulse = 0f
+                        dropWobbleImpulse = 0f
                         punchImpulse = 0f
                         onSongReactiveFrame?.invoke(0f, 0f, 1f, 0f)
                     }

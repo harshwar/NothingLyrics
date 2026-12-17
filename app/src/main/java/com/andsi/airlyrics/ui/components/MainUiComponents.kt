@@ -107,8 +107,8 @@ internal fun actionButton(activity: MainUiHost, text: String, onClick: () -> Uni
     return TextView(this).apply {
         this.text = text
         gravity = Gravity.CENTER
-        applyLabelStyle(activity, uppercase = true, sizeSp = 12f)
-        minimumHeight = dp(AirUiTokens.Layout.IconTouchSize)
+        applyLabelStyle(activity, uppercase = true, sizeSp = 14f)
+        minimumHeight = dp(52)
         setPadding(dp(AirUiTokens.Space.ButtonH), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.ButtonH), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs))
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -129,8 +129,8 @@ internal fun secondaryActionButton(activity: MainUiHost, text: String, onClick: 
     return TextView(this).apply {
         this.text = text
         gravity = Gravity.CENTER
-        applyLabelStyle(activity, uppercase = true, sizeSp = 12f)
-        minimumHeight = dp(AirUiTokens.Layout.IconTouchSize)
+        applyLabelStyle(activity, uppercase = true, sizeSp = 14f)
+        minimumHeight = dp(52)
         setPadding(dp(AirUiTokens.Space.ButtonH), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs), dp(AirUiTokens.Space.ButtonH), dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs))
         val params = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -151,8 +151,8 @@ internal fun dangerActionButton(activity: MainUiHost, text: String, onClick: () 
     return TextView(this).apply {
         this.text = text
         gravity = Gravity.CENTER
-        applyLabelStyle(activity, uppercase = true, sizeSp = 12f)
-        minimumHeight = dp(AirUiTokens.Layout.IconTouchSize)
+        applyLabelStyle(activity, uppercase = true, sizeSp = 14f)
+        minimumHeight = dp(52)
         setPadding(
             dp(AirUiTokens.Space.Xxl + AirUiTokens.Space.Xxs),
             dp(AirUiTokens.Space.Lg),

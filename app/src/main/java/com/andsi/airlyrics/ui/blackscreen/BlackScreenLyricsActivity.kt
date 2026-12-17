@@ -492,14 +492,40 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             }
         })
 
+        val kickSpringY = androidx.dynamicanimation.animation.SpringAnimation(
+            contentGroup,
+            androidx.dynamicanimation.animation.DynamicAnimation.TRANSLATION_Y,
+            baseShiftY
+        ).apply {
+            spring.stiffness = 650f
+            spring.dampingRatio = 0.58f
+        }
+        val kickSpringX = androidx.dynamicanimation.animation.SpringAnimation(
+            contentGroup,
+            androidx.dynamicanimation.animation.DynamicAnimation.TRANSLATION_X,
+            baseShiftX
+        ).apply {
+            spring.stiffness = 650f
+            spring.dampingRatio = 0.58f
+        }
+
         visualizerView = BlackScreenVisualizerView(this).apply {
+            onBeatKick = { bounceYDp, wobbleXDp, _ ->
+                if (!kickSpringY.isRunning) {
+                    contentGroup.translationY = baseShiftY
+                }
+                kickSpringY.setStartVelocity(bounceYDp * density * 24f)
+                kickSpringY.animateToFinalPosition(baseShiftY)
+                if (wobbleXDp != 0f) {
+                    kickSpringX.setStartVelocity(wobbleXDp * density * 20f)
+                    kickSpringX.animateToFinalPosition(baseShiftX)
+                }
+            }
             onSongReactiveFrame = { shakeXDp, shakeYDp, punchScale, glowNorm ->
                 val sx = shakeXDp * density
                 val sy = shakeYDp * density
-                contentGroup.translationX = baseShiftX + sx
-                contentGroup.translationY = baseShiftY + sy
-                translationX = sx * 0.45f
-                translationY = sy * 0.45f
+                translationX = sx * 0.35f
+                translationY = sy * 0.35f
                 if (currentLineView.visibility == View.VISIBLE) {
                     currentLineView.scaleX = punchScale
                     currentLineView.scaleY = punchScale

@@ -21,6 +21,7 @@ import com.andsi.airlyrics.ui.theme.colorOnPrimaryFill
 import com.andsi.airlyrics.ui.theme.colorPrimaryFill
 import com.andsi.airlyrics.ui.theme.colorStroke
 import com.andsi.airlyrics.ui.theme.colorText
+import com.andsi.airlyrics.ui.theme.colorTextMuted
 import com.andsi.airlyrics.ui.theme.colorTextStrong
 
 internal fun nothingSectionHeader(host: MainUiHost, title: String): LinearLayout = with(host) {
@@ -59,9 +60,9 @@ internal fun nothingChip(
         this.text = text
         isSelected = selected
         gravity = Gravity.CENTER
-        applyLabelStyle(host, uppercase = true, sizeSp = 11f)
-        minimumHeight = dp(32)
-        setPadding(dp(14), dp(6), dp(14), dp(6))
+        applyLabelStyle(host, uppercase = true, sizeSp = 13f)
+        minimumHeight = dp(46)
+        setPadding(dp(18), dp(10), dp(18), dp(10))
         val bg = GradientDrawable().apply {
             cornerRadius = dp(AirUiTokens.Radius.Pill).toFloat()
         }
@@ -192,4 +193,143 @@ internal fun nothingDottedDivider(host: MainUiHost): View = with(host) {
         }
         bindAppearance(this) { it.setDotColor(colorStroke) }
     }
+}
+
+internal fun nothingSearchBar(
+    host: MainUiHost,
+    hintText: String = "Search settings...",
+    onQueryChanged: (String) -> Unit
+): LinearLayout = with(host) {
+    LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        val bg = GradientDrawable().apply { cornerRadius = dp(AirUiTokens.Radius.Card).toFloat() }
+        background = bg
+        setPadding(dp(16), dp(6), dp(12), dp(6))
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(12) }
+
+        val input = android.widget.EditText(this@with).apply {
+            hint = hintText
+            background = null
+            textSize = 14f
+            isSingleLine = true
+            layoutParams = LinearLayout.LayoutParams(0, dp(42), 1f)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    onQueryChanged(s?.toString()?.trim().orEmpty())
+                }
+                override fun afterTextChanged(s: android.text.Editable?) = Unit
+            })
+        }
+        val clearBtn = TextView(this@with).apply {
+            text = "✕"
+            textSize = 14f
+            visibility = View.GONE
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setOnClickListener { input.setText("") }
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                clearBtn.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+            }
+            override fun afterTextChanged(s: android.text.Editable?) = Unit
+        })
+        bindAppearance(this) {
+            bg.setColor(colorCard)
+            bg.setStroke(dp(1), colorStroke)
+            input.setTextColor(colorTextStrong)
+            input.setHintTextColor(host.colorTextMuted)
+            clearBtn.setTextColor(host.colorTextMuted)
+        }
+        addView(input)
+        addView(clearBtn)
+    }
+}
+
+internal fun nothingDropdownCard(
+    host: MainUiHost,
+    title: String,
+    summary: String = "",
+    defaultExpanded: Boolean = false,
+    keywords: String = "",
+    contentBuilder: LinearLayout.() -> Unit
+): Pair<LinearLayout, (String) -> Unit> = with(host) {
+    var expanded = defaultExpanded
+    val body = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        visibility = if (expanded) View.VISIBLE else View.GONE
+        setPadding(0, dp(10), 0, 0)
+        contentBuilder()
+    }
+    val chevron = TextView(this@with).apply {
+        text = if (expanded) "▾" else "▸"
+        textSize = 16f
+        setPadding(dp(8), 0, 0, 0)
+    }
+    val titleView = TextView(this@with).apply {
+        text = title
+        applyLabelStyle(host, uppercase = true, sizeSp = 13f)
+    }
+    val summaryView = TextView(this@with).apply {
+        text = summary
+        textSize = 12f
+        visibility = if (summary.isNotBlank()) View.VISIBLE else View.GONE
+    }
+    val header = LinearLayout(this@with).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = dp(48)
+        isClickable = true
+        isFocusable = true
+        addView(LinearLayout(this@with).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            addView(titleView)
+            addView(summaryView)
+        })
+        addView(chevron)
+        setOnClickListener {
+            expanded = !expanded
+            body.visibility = if (expanded) View.VISIBLE else View.GONE
+            chevron.text = if (expanded) "▾" else "▸"
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+    val cardView = card(this) {
+        addView(header)
+        addView(body)
+    }
+    bindAppearance(cardView) {
+        titleView.setTextColor(colorTextStrong)
+        summaryView.setTextColor(host.colorTextMuted)
+        chevron.setTextColor(host.colorTextMuted)
+    }
+    fun collectTexts(v: View, out: StringBuilder) {
+        if (v is TextView) out.append(' ').append(v.text)
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) collectTexts(v.getChildAt(i), out)
+        }
+    }
+    val filter: (String) -> Unit = { q ->
+        if (q.isBlank()) {
+            cardView.visibility = View.VISIBLE
+            body.visibility = if (expanded) View.VISIBLE else View.GONE
+            chevron.text = if (expanded) "▾" else "▸"
+        } else {
+            val haystack = StringBuilder(title).append(' ').append(summary).append(' ').append(keywords)
+            collectTexts(body, haystack)
+            val matched = haystack.toString().contains(q, ignoreCase = true)
+            cardView.visibility = if (matched) View.VISIBLE else View.GONE
+            if (matched) {
+                body.visibility = View.VISIBLE
+                chevron.text = "▾"
+            }
+        }
+    }
+    cardView to filter
 }
