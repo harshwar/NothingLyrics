@@ -216,7 +216,10 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0.1
+private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0.2
+• Fixed "Required value was null" / "Lyrics not found" when index.json is created for the first time.
+
+v2.0.1
 • Fixed "Lyrics not found" when duration mismatches or after pressing Apply to current song.
 • Added Settings -> Logs page with Refresh, Copy, and Clear.
 

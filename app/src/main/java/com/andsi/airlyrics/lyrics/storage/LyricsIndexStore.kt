@@ -139,7 +139,7 @@ internal object LyricsIndexStore {
                 out.write(text.toByteArray(Charsets.UTF_8))
                 out.fd.sync()
             }
-            if (target.exists() && !tmp.renameTo(target)) {
+            if (!tmp.renameTo(target)) {
                 tmp.copyTo(target, overwrite = true)
                 tmp.delete()
             }
