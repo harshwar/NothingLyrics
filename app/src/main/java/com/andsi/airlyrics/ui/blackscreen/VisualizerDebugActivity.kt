@@ -40,16 +40,32 @@ class VisualizerDebugActivity : Activity() {
     private lateinit var audioChip: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var settings = VisualizerSettings()
+    private var lastPaceLogMs = 0L
 
     private val statsRunnable = object : Runnable {
         override fun run() {
             if (::vizView.isInitialized && ::statsText.isInitialized) {
+                val busState = BlackScreenLyricsBus.state.value
                 statsText.text = String.format(
-                    "%.2fms | %dFPS | %s",
+                    java.util.Locale.US,
+                    "%.2fms | %dFPS | %s | pace=%.2f",
                     vizView.lastDrawTimeMs,
                     settings.fpsCap,
-                    vizView.audioStatusLabel
+                    vizView.audioStatusLabel,
+                    busState.paceFactor
                 )
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastPaceLogMs >= 1000L) {
+                    lastPaceLogMs = now
+                    android.util.Log.d(
+                        "NothingPace",
+                        String.format(
+                            java.util.Locale.US,
+                            "paceFactor=%.3f bpm=%.1f conf=%.2f phase=%.2f tapBpm=%.1f",
+                            busState.paceFactor, 0f, 0f, 0f, 0f
+                        )
+                    )
+                }
                 handler.postDelayed(this, 400L)
             }
         }

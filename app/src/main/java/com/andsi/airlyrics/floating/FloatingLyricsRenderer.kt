@@ -23,6 +23,8 @@ import com.andsi.airlyrics.lyrics.display.LineLyricsDisplayFormatter
 import com.andsi.airlyrics.lyrics.display.conversionSegments
 import com.andsi.airlyrics.lyrics.display.mapDisplaySegments
 import com.andsi.airlyrics.lyrics.parser.LrcLine
+import com.andsi.airlyrics.lyrics.pace.LyricPaceAnalyzer
+import com.andsi.airlyrics.lyrics.pace.LyricPaceLine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
 import com.andsi.airlyrics.lyrics.romanization.RomanizationScript
@@ -112,6 +114,8 @@ internal class FloatingLyricsRenderer(
     private var currentPlainLines: List<LrcLine> = emptyList()
     private var backgroundLines: List<WordByWordLine> = emptyList()
     private var currentWordByWordLines: List<WordByWordLine> = emptyList()
+    private val paceAnalyzer = LyricPaceAnalyzer()
+    private var lastPaceStepUptimeMs: Long = 0L
     private var interludes: List<LyricsInterlude> = emptyList()
     private var displayedInterlude: LyricsInterlude? = null
     private var lyricsOffsetMs: Long = 0L
@@ -276,6 +280,7 @@ internal class FloatingLyricsRenderer(
         }
 
         rebuildInterludes()
+        rebuildPaceAnalyzer()
         prewarmRomanization()
         if (isTrackIntroHoldActive()) {
             introHoldCard?.let { setTextImmediately(it()) }
@@ -331,12 +336,47 @@ internal class FloatingLyricsRenderer(
         }
     }
 
+    private fun rebuildPaceAnalyzer() {
+        val paceLines = if (isWordByWordActive() && currentWordByWordLines.isNotEmpty()) {
+            currentWordByWordLines.map { line ->
+                LyricPaceLine(
+                    startMs = line.startMs,
+                    endMs = line.endMs,
+                    originalText = wordByWordOriginalText(line)
+                )
+            }
+        } else {
+            currentPlainLines.map { line ->
+                LyricPaceLine(
+                    startMs = line.timeMs,
+                    originalText = line.text
+                )
+            }
+        }
+        paceAnalyzer.setLyrics(paceLines)
+        lastPaceStepUptimeMs = android.os.SystemClock.uptimeMillis()
+    }
+
     private fun publishBlackScreenLyrics() {
         val positionMs = getEstimatedPositionMs()
+        val nowMs = android.os.SystemClock.uptimeMillis()
+        val dtMs = if (lastPaceStepUptimeMs > 0L) (nowMs - lastPaceStepUptimeMs).coerceIn(1L, 500L) else 50L
+        lastPaceStepUptimeMs = nowMs
+        val paceFactor = paceAnalyzer.step(positionMs, dtMs).paceFactor
+
+        val firstLineStartMs = when {
+            isWordByWordActive() && currentWordByWordLines.isNotEmpty() -> currentWordByWordLines.first().startMs
+            currentPlainLines.isNotEmpty() -> currentPlainLines.first().timeMs
+            else -> 0L
+        }
+        if (firstLineStartMs > 0L && positionMs < firstLineStartMs) {
+            BlackScreenLyricsBus.update("", "", mediaMetaProvider(), playbackClock.isPlaying, isBeforeFirstLine = true, paceFactor = paceFactor)
+            return
+        }
         val interlude = interludeAtPosition(positionMs)
         if (interlude != null && positionMs >= interlude.countdownStartMs) {
             val next = interludeNeighborText(interlude.nextLine.index, interlude.wordOnly)
-            BlackScreenLyricsBus.update(INTERLUDE_DOTS, next, mediaMetaProvider(), playbackClock.isPlaying)
+            BlackScreenLyricsBus.update(INTERLUDE_DOTS, next, mediaMetaProvider(), playbackClock.isPlaying, paceFactor = paceFactor)
             return
         }
         val idx = LrcParser.findCurrentIndex(currentPlainLines, positionMs)
@@ -345,7 +385,7 @@ internal class FloatingLyricsRenderer(
             if (raw.isNotBlank()) {
                 val current = applyRomanizationPlain(raw)
                 val next = currentPlainLines.getOrNull(idx + 1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
-                BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying)
+                BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying, paceFactor = paceFactor)
             }
         } else if (isWordByWordActive()) {
             val wIdx = findCurrentWordByWordIndex(positionMs) ?: if (currentWordByWordLines.isNotEmpty()) 0 else null
@@ -354,7 +394,7 @@ internal class FloatingLyricsRenderer(
                 if (raw.isNotBlank()) {
                     val current = applyRomanizationPlain(raw)
                     val next = currentWordByWordLines.getOrNull(wIdx + 1)?.let { applyRomanizationPlain(wordByWordOriginalText(it)) }.orEmpty()
-                    BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying)
+                    BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying, paceFactor = paceFactor)
                 }
             }
         } else if (currentPlainLines.isNotEmpty()) {
@@ -362,7 +402,7 @@ internal class FloatingLyricsRenderer(
             if (raw.isNotBlank()) {
                 val current = applyRomanizationPlain(raw)
                 val next = currentPlainLines.getOrNull(1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
-                BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying)
+                BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying, paceFactor = paceFactor)
             }
         }
     }

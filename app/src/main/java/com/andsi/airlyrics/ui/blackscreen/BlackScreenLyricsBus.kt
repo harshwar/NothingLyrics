@@ -14,7 +14,9 @@ data class BlackScreenLyricsState(
     val artist: String = "",
     val albumArt: Bitmap? = null,
     val isLoadingLyrics: Boolean = false,
+    val isBeforeFirstLine: Boolean = false,
     val isPlaying: Boolean = true,
+    val paceFactor: Float = 0.5f,
     val song: SongIdentity? = null
 )
 
@@ -22,14 +24,23 @@ object BlackScreenLyricsBus {
     private val _state = MutableStateFlow(BlackScreenLyricsState())
     val state: StateFlow<BlackScreenLyricsState> = _state.asStateFlow()
 
-    fun update(currentLine: String, nextLine: String = "", meta: String = "", isPlaying: Boolean? = null) {
+    fun update(
+        currentLine: String,
+        nextLine: String = "",
+        meta: String = "",
+        isPlaying: Boolean? = null,
+        isBeforeFirstLine: Boolean = false,
+        paceFactor: Float? = null
+    ) {
         val prev = _state.value
         val next = prev.copy(
             currentLine = currentLine,
             nextLine = nextLine,
             meta = meta,
             isLoadingLyrics = false,
-            isPlaying = isPlaying ?: prev.isPlaying
+            isBeforeFirstLine = isBeforeFirstLine,
+            isPlaying = isPlaying ?: prev.isPlaying,
+            paceFactor = paceFactor ?: prev.paceFactor
         )
         if (prev != next) {
             _state.value = next
@@ -83,6 +94,7 @@ object BlackScreenLyricsBus {
         val prev = _state.value
         _state.value = prev.copy(
             isLoadingLyrics = loading,
+            isBeforeFirstLine = false,
             title = title ?: prev.title,
             artist = artist ?: prev.artist,
             song = song ?: prev.song

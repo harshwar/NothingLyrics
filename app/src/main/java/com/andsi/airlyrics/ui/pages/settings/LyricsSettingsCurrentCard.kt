@@ -75,6 +75,20 @@ internal fun createCurrentLyricsCard(activity: MainUiHost): RefreshableSettingsC
         addView(actionButton(activity, getString(R.string.ui_remove_all_lyrics)) {
             confirmDeleteLyrics(getString(R.string.ui_remove_all_lyrics_confirm), LyricsDeleteMode.ALL)
         })
+        addView(actionButton(activity, "Preview lyrics file") {
+            val state = renderedState ?: return@actionButton
+            val media = state.media ?: return@actionButton
+            val song = state.operationTarget?.song ?: return@actionButton
+            showLyricsFilePreviewDialog(
+                activity = activity,
+                headerTitle = media.displayText,
+                songTitle = song.title,
+                songArtist = song.artist,
+                durationMs = song.durationMs,
+                offsetMs = state.offsetMs,
+                sourceLabel = state.localSourceText
+            )
+        })
     }
     body.addView(actions)
 
@@ -153,6 +167,9 @@ internal fun createCurrentLyricsCard(activity: MainUiHost): RefreshableSettingsC
         actions.getChildAt(2).visibility = if (state.canRemovePlainLyrics) View.VISIBLE else View.GONE
         actions.getChildAt(3).visibility = if (state.canRemoveWordByWordLyrics) View.VISIBLE else View.GONE
         actions.getChildAt(4).visibility = if (state.canRemoveAllLyrics) View.VISIBLE else View.GONE
+        val canPreview = state.operationTarget != null &&
+            (state.canRemovePlainLyrics || state.canRemoveWordByWordLyrics || state.canRemoveAllLyrics)
+        actions.getChildAt(5).visibility = if (canPreview) View.VISIBLE else View.GONE
     }
 
     fun populate(

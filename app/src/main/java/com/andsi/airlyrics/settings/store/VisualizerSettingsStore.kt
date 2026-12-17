@@ -15,7 +15,9 @@ data class VisualizerSettings(
     val fpsCap: Int = 20,
     val lyricDimming: Boolean = false,
     val audioReactive: Boolean = false,
-    val audioDelayMs: Int = 0
+    val audioDelayMs: Int = 0,
+    val adaptiveMotionEnabled: Boolean = true,
+    val adaptiveMotionStrength: Float = 1.0f
 )
 
 object VisualizerSettingsStore {
@@ -29,6 +31,8 @@ object VisualizerSettingsStore {
     private const val KEY_LYRIC_DIMMING = "lyric_dimming"
     private const val KEY_AUDIO_REACTIVE = "audio_reactive"
     private const val KEY_AUDIO_DELAY_MS = "audio_delay_ms"
+    private const val KEY_ADAPTIVE_MOTION_ENABLED = "adaptive_motion_enabled"
+    private const val KEY_ADAPTIVE_MOTION_STRENGTH = "adaptive_motion_strength"
 
     private fun store(context: Context) = prefs(context, PREFS_NAME)
 
@@ -43,7 +47,9 @@ object VisualizerSettingsStore {
             fpsCap = p.getInt(KEY_FPS_CAP, 20).coerceIn(10, 30),
             lyricDimming = p.getBoolean(KEY_LYRIC_DIMMING, false),
             audioReactive = p.getBoolean(KEY_AUDIO_REACTIVE, false),
-            audioDelayMs = p.getInt(KEY_AUDIO_DELAY_MS, 0).coerceIn(-200, 200)
+            audioDelayMs = p.getInt(KEY_AUDIO_DELAY_MS, 0).coerceIn(-200, 200),
+            adaptiveMotionEnabled = p.getBoolean(KEY_ADAPTIVE_MOTION_ENABLED, true),
+            adaptiveMotionStrength = p.getFloat(KEY_ADAPTIVE_MOTION_STRENGTH, 1.0f).coerceIn(0f, 1f)
         )
     }
 
@@ -58,6 +64,8 @@ object VisualizerSettingsStore {
             putBoolean(KEY_LYRIC_DIMMING, next.lyricDimming)
             putBoolean(KEY_AUDIO_REACTIVE, next.audioReactive)
             putInt(KEY_AUDIO_DELAY_MS, next.audioDelayMs.coerceIn(-200, 200))
+            putBoolean(KEY_ADAPTIVE_MOTION_ENABLED, next.adaptiveMotionEnabled)
+            putFloat(KEY_ADAPTIVE_MOTION_STRENGTH, next.adaptiveMotionStrength.coerceIn(0f, 1f))
         }
     }
 

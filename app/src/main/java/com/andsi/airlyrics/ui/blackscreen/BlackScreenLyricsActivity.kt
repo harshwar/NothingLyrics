@@ -43,6 +43,7 @@ import com.andsi.airlyrics.design.theme.ThemeState
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.design.visualizer.VisualizerColorMode
 import com.andsi.airlyrics.design.visualizer.VisualizerNoise
+import com.andsi.airlyrics.lyrics.pace.LyricPaceAnalyzer
 import com.andsi.airlyrics.lyrics.romanization.IndicXlitEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationEngine
 import com.andsi.airlyrics.lyrics.romanization.RomanizationOptions
@@ -95,6 +96,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private var albumTintEnabled = false
     private var baseTextColor = Color.WHITE
     private var gapPulseAnimator: ValueAnimator? = null
+    private var currentPaceFactor: Float = 0.5f
+    private var lastPaceLogMs: Long = 0L
     private var lastDisplayedLyric: String = ""
     private val hideFeedbackRunnable = Runnable {
         if (::hudFeedbackPill.isInitialized) {
@@ -528,6 +531,19 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         busJob?.cancel()
         busJob = activityScope.launch {
             BlackScreenLyricsBus.state.collectLatest { state ->
+                currentPaceFactor = state.paceFactor
+                val nowUptime = android.os.SystemClock.uptimeMillis()
+                if (nowUptime - lastPaceLogMs >= 1000L) {
+                    lastPaceLogMs = nowUptime
+                    android.util.Log.d(
+                        "NothingPace",
+                        String.format(
+                            Locale.US,
+                            "paceFactor=%.3f bpm=%.1f conf=%.2f phase=%.2f tapBpm=%.1f",
+                            currentPaceFactor, 0f, 0f, 0f, 0f
+                        )
+                    )
+                }
                 if (::visualizerView.isInitialized) {
                     state.song?.let { s ->
                         visualizerView.setTrackSeed(VisualizerNoise.trackSeed(s.title, s.artist, s.album, s.durationMs))
@@ -535,7 +551,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                     visualizerView.setAlbumArt(state.albumArt)
                     visualizerView.setPlaybackPlaying(state.isPlaying)
                 }
-                if (state.isLoadingLyrics && state.title.isNotBlank()) {
+                if ((state.isLoadingLyrics || state.isBeforeFirstLine) && state.title.isNotBlank()) {
                     stopGapPulse()
                     lastDisplayedLyric = ""
                     currentLineView.visibility = View.GONE
@@ -590,17 +606,34 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             startGapPulse()
         } else {
             val density = resources.displayMetrics.density
-            currentLineView.alpha = 0.75f
-            currentLineView.translationY = 6f * density
-            currentLineView.scaleX = 1f
-            currentLineView.scaleY = 1f
-            currentLineView.animate()
-                .alpha(1f)
-                .translationY(0f)
-                .setDuration(180L)
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction { currentLineView.alpha = 1f }
-                .start()
+            val vizSettings = VisualizerSettingsStore.load(this)
+            val reducedMotion = !ValueAnimator.areAnimatorsEnabled()
+            val (durScale, distScale) = LyricPaceAnalyzer.computeMotionScaling(
+                paceFactor = currentPaceFactor,
+                adaptiveEnabled = vizSettings.adaptiveMotionEnabled,
+                strength = vizSettings.adaptiveMotionStrength,
+                reducedMotionActive = reducedMotion
+            )
+            if (reducedMotion || durScale <= 0f) {
+                currentLineView.alpha = 1f
+                currentLineView.translationY = 0f
+                currentLineView.scaleX = 1f
+                currentLineView.scaleY = 1f
+            } else {
+                val durationMs = (180L * durScale).toLong().coerceIn(85L, 340L)
+                val slidePx = 6f * density * distScale
+                currentLineView.alpha = 0.75f
+                currentLineView.translationY = slidePx
+                currentLineView.scaleX = 1f
+                currentLineView.scaleY = 1f
+                currentLineView.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(durationMs)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction { currentLineView.alpha = 1f }
+                    .start()
+            }
         }
     }
 
