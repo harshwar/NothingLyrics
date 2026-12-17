@@ -406,7 +406,7 @@ internal class FloatingLyricsWindow(
         val frame = content ?: return true
         val ok = runCatching {
             renderStyle(frame, frame.style, force = true)
-            frame.strip.invalidate()
+            if (isVerticalStrip) frame.strip.invalidate()
             true
         }.getOrDefault(false)
         grabHandleWindow?.refreshTheme()
@@ -547,7 +547,7 @@ internal class FloatingLyricsWindow(
         frame.strip.panelMode = effectivePanelMode
         frame.strip.panelAlpha = style.backgroundAlpha
         frame.strip.textSizeSp = style.textSizeSp
-        frame.strip.invalidate()
+        if (isVerticalStrip) frame.strip.invalidate()
 
         val backgroundPlacementChanged =
             previous?.backgroundEnabled != effectivePanelMode || previousLayout?.isAxisAligned != layout.isAxisAligned

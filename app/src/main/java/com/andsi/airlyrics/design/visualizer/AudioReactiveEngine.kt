@@ -63,6 +63,7 @@ internal class AudioReactiveEngine(private val context: Context) {
     private var ringHead = 0
     private val lock = Any()
     private val outputSpectrum = FloatArray(32)
+    private val rawBands = FloatArray(32)
 
     fun hasPermission(): Boolean = ContextCompat.checkSelfPermission(
         context,
@@ -189,7 +190,7 @@ internal class AudioReactiveEngine(private val context: Context) {
         val logRatio = ln((maxFreq / minFreq).toDouble()).toFloat()
 
         var framePeak = 0.001f
-        val rawBands = FloatArray(32)
+        rawBands.fill(0f)
         for (b in 0 until 32) {
             val fLow = minFreq * kotlin.math.exp((logRatio * b / 32f).toDouble()).toFloat()
             val fHigh = minFreq * kotlin.math.exp((logRatio * (b + 1) / 32f).toDouble()).toFloat()

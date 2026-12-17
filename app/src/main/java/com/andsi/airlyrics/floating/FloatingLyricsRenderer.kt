@@ -314,11 +314,19 @@ internal class FloatingLyricsRenderer(
         if (lines.isEmpty()) return
         val options = RomanizationOptions(
             indicStyle = settings.indicStyle,
-            useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT
+            useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT,
+            allowNeuralInference = true
         )
         romanizationScope.launch {
             for (line in lines) {
                 if (line.isNotBlank()) RomanizationEngine.romanize(line, options)
+            }
+            com.andsi.airlyrics.lyrics.romanization.IndicXlitEngine.flushCache()
+            textViewProvider()?.post {
+                if (currentPlainLines.isNotEmpty() || currentWordByWordLines.isNotEmpty()) {
+                    refresh(preserveTextAnimation = true)
+                    publishBlackScreenLyrics()
+                }
             }
         }
     }
@@ -369,7 +377,8 @@ internal class FloatingLyricsRenderer(
             line,
             RomanizationOptions(
                 indicStyle = settings.indicStyle,
-                useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT
+                useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT,
+                allowNeuralInference = false
             )
         ).text
         if (rom.isBlank() || rom == line) return line
@@ -633,7 +642,8 @@ internal class FloatingLyricsRenderer(
             line,
             RomanizationOptions(
                 indicStyle = settings.indicStyle,
-                useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT
+                useNeuralIndicXlit = settings.engineMode == RomanizationEngineMode.INDICXLIT,
+                allowNeuralInference = false
             )
         ).text
         return rom.takeIf { it.isNotBlank() && it != line }
@@ -983,7 +993,7 @@ internal class FloatingLyricsRenderer(
         val sameLyrics = displayedInterlude == null && textKey == lastRenderedText
         if (sameLyrics && text.isEmpty()) return
         if (usesSpicyLines() && sameLyrics) {
-            val view = textViewProvider()!!
+            val view = textViewProvider() ?: return
             if (!sameSpicyLineSpans(view.text, text)) setTextImmediately(text)
             else updateSpicyPlayback()
             return
@@ -992,7 +1002,7 @@ internal class FloatingLyricsRenderer(
             sameSpicyLineSpans(textViewProvider()?.text ?: "", text)) return
 
         if (sameLyrics && wordAnimationModeForView() != WordByWordAnimationMode.CLASSIC) {
-            val view = textViewProvider()!!
+            val view = textViewProvider() ?: return
             val old = view.text as? Spanned
             val next = text as? Spanned
             val oldSpans = old?.getSpans(0, old.length, SpicyLyricsSpan::class.java).orEmpty()
@@ -1084,8 +1094,8 @@ internal class FloatingLyricsRenderer(
             oldSpans[it].timing == nextSpans[it].timing &&
                 oldSpans[it].animated == nextSpans[it].animated &&
                 oldSpans[it].highlight == nextSpans[it].highlight &&
-                old!!.getSpanStart(oldSpans[it]) == next!!.getSpanStart(nextSpans[it]) &&
-                old.getSpanEnd(oldSpans[it]) == next.getSpanEnd(nextSpans[it])
+                old?.getSpanStart(oldSpans[it]) == next?.getSpanStart(nextSpans[it]) &&
+                old?.getSpanEnd(oldSpans[it]) == next?.getSpanEnd(nextSpans[it])
         }
     }
 

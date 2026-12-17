@@ -1,17 +1,23 @@
 package com.andsi.airlyrics.ui.pages.floating.sections
 
+import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.andsi.airlyrics.design.visualizer.VisualizerBackgroundMode
 import com.andsi.airlyrics.design.visualizer.VisualizerPattern
 import com.andsi.airlyrics.floating.InterludeStyle
 import com.andsi.airlyrics.floating.OverlayPreset
 import com.andsi.airlyrics.lyrics.romanization.IndicStyle
+import com.andsi.airlyrics.lyrics.romanization.IndicXlitEngine
+import com.andsi.airlyrics.settings.ota.AppUpdateChecker
+import com.andsi.airlyrics.settings.ota.OtaDictionaryManager
 import com.andsi.airlyrics.settings.store.RomanizationDisplayMode
 import com.andsi.airlyrics.settings.store.RomanizationEngineMode
 import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
@@ -153,6 +159,54 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
             RomanizationSettingsStore.setEngineMode(host, engines[idx])
             host.applyFloatingStyle(scope.style())
         })
+
+        addView(spacer(host, 12))
+        val modelStatus = label(host, "MODEL: ${IndicXlitEngine.modelStatusLabel(host)}", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        }
+        addView(modelStatus)
+        val modelActionRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        lateinit var downloadBtn: TextView
+        downloadBtn = nothingChip(
+            host,
+            if (IndicXlitEngine.areModelsDownloaded(host)) "RE-CHECK MODEL" else "DOWNLOAD MODEL (13 MB)",
+            false
+        ) {
+            downloadBtn.isEnabled = false
+            downloadBtn.text = "DOWNLOADING 0%"
+            Thread {
+                val res = IndicXlitEngine.downloadModels(host) { pct ->
+                    root.post { downloadBtn.text = "DOWNLOADING $pct%" }
+                }
+                root.post {
+                    downloadBtn.isEnabled = true
+                    if (res.isSuccess) {
+                        downloadBtn.text = "RE-CHECK MODEL"
+                        modelStatus.text = "MODEL: ${IndicXlitEngine.modelStatusLabel(host)}"
+                        Toast.makeText(host, "IndicXlit neural model ready", Toast.LENGTH_SHORT).show()
+                        host.applyFloatingStyle(scope.style())
+                    } else {
+                        downloadBtn.text = "RETRY DOWNLOAD"
+                        Toast.makeText(host, "Download failed: ${res.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
+        }
+        val deleteBtn = nothingChip(host, "DELETE MODEL", false) {
+            IndicXlitEngine.deleteModels(host)
+            downloadBtn.text = "DOWNLOAD MODEL (13 MB)"
+            modelStatus.text = "MODEL: ${IndicXlitEngine.modelStatusLabel(host)}"
+            Toast.makeText(host, "IndicXlit model removed (freed 13 MB)", Toast.LENGTH_SHORT).show()
+        }
+        modelActionRow.addView(downloadBtn)
+        modelActionRow.addView(deleteBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = host.dp(8) })
+        addView(HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(modelActionRow)
+        })
     })
 
     root.addView(nothingSectionHeader(host, "ANIMATION PRESET"))
@@ -275,6 +329,123 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
         addView(spacer(host, 12))
         addView(nothingChip(host, "OPEN VISUALIZER DEBUGGER", false) {
             host.startActivity(Intent(host, VisualizerDebugActivity::class.java))
+        })
+    })
+
+    root.addView(nothingSectionHeader(host, "OTA & APP UPDATES"))
+    root.addView(card(host) {
+        val otaRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        val syncDictBtn = nothingChip(host, "SYNC DICT OTA", false) {
+            if (OtaDictionaryManager.getUrl(host).isBlank()) {
+                val input = EditText(host).apply { hint = "https://.../overrides.json" }
+                AlertDialog.Builder(host)
+                    .setTitle("OTA Dictionary URL")
+                    .setView(input)
+                    .setPositiveButton("Save & Sync") { _, _ ->
+                        OtaDictionaryManager.setUrl(host, input.text.toString())
+                        Thread {
+                            val r = OtaDictionaryManager.syncNow(host)
+                            root.post {
+                                val msg = if (r.isSuccess) "Synced ${r.getOrNull()} overrides" else "Sync failed: ${r.exceptionOrNull()?.message}"
+                                Toast.makeText(host, msg, Toast.LENGTH_LONG).show()
+                            }
+                        }.start()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            } else {
+                Thread {
+                    val r = OtaDictionaryManager.syncNow(host)
+                    root.post {
+                        val msg = if (r.isSuccess) "Synced ${r.getOrNull()} overrides" else "Sync failed: ${r.exceptionOrNull()?.message}"
+                        Toast.makeText(host, msg, Toast.LENGTH_LONG).show()
+                    }
+                }.start()
+            }
+        }
+        val setDictUrlBtn = nothingChip(host, "DICT URL", false) {
+            val input = EditText(host).apply {
+                setText(OtaDictionaryManager.getUrl(host))
+                hint = "https://.../overrides.json"
+            }
+            AlertDialog.Builder(host)
+                .setTitle("OTA Dictionary URL")
+                .setView(input)
+                .setPositiveButton("Save") { _, _ -> OtaDictionaryManager.setUrl(host, input.text.toString()) }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+        otaRow.addView(syncDictBtn)
+        otaRow.addView(setDictUrlBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = host.dp(8) })
+        addView(HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(otaRow)
+        })
+
+        addView(spacer(host, 10))
+        val appRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        lateinit var updateBtn: TextView
+        updateBtn = nothingChip(host, "CHECK APP UPDATE", false) {
+            if (AppUpdateChecker.getUrl(host).isBlank()) {
+                val input = EditText(host).apply { hint = "https://.../version.json" }
+                AlertDialog.Builder(host)
+                    .setTitle("App Update Manifest URL")
+                    .setView(input)
+                    .setPositiveButton("Save") { _, _ -> AppUpdateChecker.setUrl(host, input.text.toString()) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+                return@nothingChip
+            }
+            updateBtn.text = "CHECKING..."
+            Thread {
+                val check = AppUpdateChecker.checkForUpdate(host)
+                root.post {
+                    val info = check.getOrNull()
+                    if (check.isFailure) {
+                        updateBtn.text = "CHECK APP UPDATE"
+                        Toast.makeText(host, "Check failed: ${check.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                    } else if (info == null) {
+                        updateBtn.text = "UP TO DATE"
+                    } else {
+                        updateBtn.text = "DOWNLOADING v${info.versionName}"
+                        Thread {
+                            val dl = AppUpdateChecker.downloadAndPromptInstall(host, info) { pct ->
+                                root.post { updateBtn.text = "UPDATE $pct%" }
+                            }
+                            root.post {
+                                updateBtn.text = "CHECK APP UPDATE"
+                                if (dl.isFailure) {
+                                    Toast.makeText(host, "Update failed: ${dl.exceptionOrNull()?.message}", Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        }.start()
+                    }
+                }
+            }.start()
+        }
+        val setUpdateUrlBtn = nothingChip(host, "UPDATE URL", false) {
+            val input = EditText(host).apply {
+                setText(AppUpdateChecker.getUrl(host))
+                hint = "https://.../version.json"
+            }
+            AlertDialog.Builder(host)
+                .setTitle("App Update Manifest URL")
+                .setView(input)
+                .setPositiveButton("Save") { _, _ -> AppUpdateChecker.setUrl(host, input.text.toString()) }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+        appRow.addView(updateBtn)
+        appRow.addView(setUpdateUrlBtn, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = host.dp(8) })
+        addView(HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(appRow)
         })
     })
 

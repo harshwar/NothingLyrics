@@ -73,10 +73,11 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
     if (!wasSameSong) {
         playbackClock.reset()
         showTrackLoadingCard(media, holdMinMs = 2000L)
-        syncHandler.postDelayed({
+        syncHandler.removeCallbacksAndMessages(INTRO_HOLD_TOKEN)
+        syncHandler.postAtTime({
             renderer.tick()
             scheduleNextLyricsSync()
-        }, 2050L)
+        }, INTRO_HOLD_TOKEN, android.os.SystemClock.uptimeMillis() + 2050L)
     }
     currentMedia = media
     playbackClock.update(media.positionMs, media.isPlaying)
@@ -296,6 +297,8 @@ private fun FloatingLyricsService.readMediaArtwork(packageName: String): Pair<Bi
     val uri = uriString?.takeIf { it.isNotBlank() }?.let { runCatching { Uri.parse(it) }.getOrNull() }
     return bitmap to uri
 }
+
+private const val INTRO_HOLD_TOKEN = "intro_hold_token"
 
 private fun FloatingLyricsService.shouldAcceptMediaUpdate(sourcePackage: String): Boolean {
     if (sourcePackage.isBlank()) return false

@@ -197,7 +197,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
         contentGroup.addView(metaView)
         
-        val artSizePx = (240 * density).toInt()
+        val artSizePx = (112 * density).toInt()
 
         trackArtView = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -205,7 +205,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 artSizePx,
                 artSizePx
             ).apply {
-                bottomMargin = (24 * density).toInt()
+                bottomMargin = (14 * density).toInt()
             }
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
@@ -523,6 +523,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             visualizerView.setVisualizerActive(true)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        handler.removeCallbacks(pixelShiftRunnable)
         handler.postDelayed(pixelShiftRunnable, 45_000L)
         busJob?.cancel()
         busJob = activityScope.launch {
@@ -655,9 +656,11 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 val isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
                 if (isPlaying) {
                     controls.pause()
+                    if (::visualizerView.isInitialized) visualizerView.setPlaybackPlaying(false)
                     showHudFeedback("❚❚ PAUSE")
                 } else {
                     controls.play()
+                    if (::visualizerView.isInitialized) visualizerView.setPlaybackPlaying(true)
                     showHudFeedback("▶ PLAY")
                 }
             }
@@ -760,7 +763,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 firstLine,
                 RomanizationOptions(
                     indicStyle = romSettings.indicStyle,
-                    useNeuralIndicXlit = romSettings.engineMode == RomanizationEngineMode.INDICXLIT
+                    useNeuralIndicXlit = romSettings.engineMode == RomanizationEngineMode.INDICXLIT,
+                    allowNeuralInference = false
                 )
             ).text.ifBlank { firstLine }
         }
@@ -779,10 +783,27 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         stopGapPulse()
         handler.removeCallbacks(hideControlsRunnable)
         handler.removeCallbacks(hideFeedbackRunnable)
+        if (::controlsBar.isInitialized) {
+            controlsBar.animate().cancel()
+            controlsBar.visibility = View.GONE
+            controlsBar.alpha = 0f
+        }
         sensorManager?.unregisterListener(this)
         handler.removeCallbacks(pixelShiftRunnable)
         contentGroup.translationX = 0f
         contentGroup.translationY = 0f
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_SHOW_OVER_LOCK, false)) {
+            setShowWhenLocked(true)
+        }
+        val line = intent.getStringExtra(EXTRA_CURRENT_LINE).orEmpty()
+        if (line.isNotBlank()) {
+            updateBlackScreenLine(formatBlackScreenLyric(line))
+        }
     }
 
     override fun onDestroy() {

@@ -37,6 +37,7 @@ import kotlin.random.Random
 class VisualizerDebugActivity : Activity() {
     private lateinit var vizView: BlackScreenVisualizerView
     private lateinit var statsText: TextView
+    private lateinit var audioChip: TextView
     private val handler = Handler(Looper.getMainLooper())
     private var settings = VisualizerSettings()
 
@@ -156,7 +157,6 @@ class VisualizerDebugActivity : Activity() {
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginEnd = (6 * density).toInt() })
 
-        lateinit var audioChip: TextView
         audioChip = makeChip(if (settings.audioReactive) "AUDIO ON" else "AUDIO OFF", settings.audioReactive) {
             val nextAudio = !settings.audioReactive
             if (nextAudio && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -283,6 +283,10 @@ class VisualizerDebugActivity : Activity() {
         if (requestCode == 401 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             settings = settings.copy(audioReactive = true)
             VisualizerSettingsStore.save(this, settings)
+            if (::audioChip.isInitialized) {
+                audioChip.text = "AUDIO ON"
+                styleChip(audioChip, true)
+            }
             if (::vizView.isInitialized) vizView.reloadSettings(settings)
         }
     }

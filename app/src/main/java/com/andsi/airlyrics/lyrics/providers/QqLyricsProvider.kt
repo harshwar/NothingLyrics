@@ -52,8 +52,8 @@ object QqLyricsProvider : LyricsProvider {
             cancellationToken = request.cancellationToken
         )
         if (searchResp.code !in 200..299 || searchResp.body.isBlank()) return@runCatching null
-        val songs = JSONObject(searchResp.body)
-            .optJSONObject("request")
+        val songs = runCatching { JSONObject(searchResp.body) }.getOrNull()
+            ?.optJSONObject("request")
             ?.optJSONObject("data")
             ?.optJSONObject("body")
             ?.optJSONObject("song")

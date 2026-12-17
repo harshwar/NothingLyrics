@@ -87,8 +87,9 @@ object LrclibLyricsProvider : LyricsProvider {
             cancellationToken = cancellationToken
         )
         if (getResp.code in 200..299 && getResp.body.isNotBlank()) {
-            parseLrclibItem(org.json.JSONObject(getResp.body), title, artist, album, durationMs)
-                ?.let { return it }
+            runCatching {
+                parseLrclibItem(org.json.JSONObject(getResp.body), title, artist, album, durationMs)
+            }.getOrNull()?.let { return it }
         }
 
         val searchParams = mutableListOf("track_name=${ProviderHttp.encode(title)}")
@@ -100,7 +101,7 @@ object LrclibLyricsProvider : LyricsProvider {
             cancellationToken = cancellationToken
         )
         if (searchResp.code !in 200..299 || searchResp.body.isBlank()) return null
-        val arr = org.json.JSONArray(searchResp.body)
+        val arr = runCatching { org.json.JSONArray(searchResp.body) }.getOrNull() ?: return null
         var bestScore = 0
         var bestResult: LrclibLyricsResult? = null
         for (i in 0 until arr.length()) {

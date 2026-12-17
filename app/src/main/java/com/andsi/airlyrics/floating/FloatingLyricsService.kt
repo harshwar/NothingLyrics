@@ -327,13 +327,28 @@ open class FloatingLyricsService : Service() {
             runCatching { audioManager?.addOnModeChangedListener(mainExecutor, listener) }
         }
         serviceScope.launch(Dispatchers.IO) {
+            com.andsi.airlyrics.settings.ota.OtaDictionaryManager.loadCachedOverrides(this@FloatingLyricsService)
             com.andsi.airlyrics.lyrics.romanization.IndicXlitEngine.init(this@FloatingLyricsService)
         }
+        var lastThemeApplyMs = 0L
+        var lastOverlayTextColors: Triple<Int, Int, Int>? = null
         serviceScope.launch {
-            ThemeStateHolder.state.collectLatest {
+            ThemeStateHolder.state.collectLatest { theme ->
                 if (::windowController.isInitialized) {
-                    windowController.applyTheme()
-                    renderer.refresh(preserveTextAnimation = true)
+                    val now = SystemClock.uptimeMillis()
+                    if (now - lastThemeApplyMs >= 66L) {
+                        lastThemeApplyMs = now
+                        windowController.applyTheme()
+                    }
+                    val nextColors = Triple(
+                        theme.overlayActiveLyric,
+                        theme.overlaySecondaryLine,
+                        theme.overlaySungWords
+                    )
+                    if (nextColors != lastOverlayTextColors) {
+                        lastOverlayTextColors = nextColors
+                        renderer.refresh(preserveTextAnimation = true)
+                    }
                 }
             }
         }

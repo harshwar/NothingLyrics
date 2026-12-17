@@ -90,7 +90,8 @@ internal object ColourEngineController {
     fun reapplyConfig(context: Context, isDark: Boolean, immediate: Boolean = false) {
         val config = ColourEnginePreferences.load(context, isDark)
         val duration = if (immediate) 0L else ColourEnginePreferences.getTransitionDurationMs(context)
-        applyTheme(context.applicationContext, lastBitmap, config, duration)
+        val safeBitmap = lastBitmap?.takeUnless { it.isRecycled }
+        applyTheme(context.applicationContext, safeBitmap, config, duration)
     }
 
     private fun resolveAndApply(

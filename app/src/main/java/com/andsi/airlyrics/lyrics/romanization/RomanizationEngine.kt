@@ -34,7 +34,8 @@ data class RomanizationOptions(
     val capitalization: CapitalizationMode = CapitalizationMode.AS_SOURCE,
     val japaneseParticlesAsPronounced: Boolean = true,
     val languageHint: String? = null,
-    val useNeuralIndicXlit: Boolean = false
+    val useNeuralIndicXlit: Boolean = false,
+    val allowNeuralInference: Boolean = true
 )
 
 data class RomanizationResult(
@@ -106,43 +107,27 @@ object RomanizationEngine {
         if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) {
             return RomanizationResult(text, script)
         }
-        val key = sha256("$text|${options.hashCode()}|$script")
+        val neuralResult = if (options.useNeuralIndicXlit && IndicXlitEngine.isReady()) {
+            IndicXlitEngine.transliterateLine(text, script, options.languageHint, options.allowNeuralInference)
+        } else null
+        val engineModeTag = if (neuralResult != null) "neural" else "rules"
+        val key = sha256("$text|${options.copy(allowNeuralInference = true).hashCode()}|$script|$engineModeTag")
         cache.get(key)?.let { return it }
 
         val raw = when (script) {
             RomanizationScript.KOREAN -> romanizeKorean(text)
             RomanizationScript.JAPANESE -> romanizeJapanese(text, options.japaneseParticlesAsPronounced)
             RomanizationScript.CYRILLIC -> romanizeCyrillic(text, options.russianStyle)
-            RomanizationScript.DEVANAGARI -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, DEVANAGARI_SPEC, options.indicStyle)
-            }
-            RomanizationScript.GURMUKHI -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, GURMUKHI_SPEC, options.indicStyle)
-            }
-            RomanizationScript.GUJARATI -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, GUJARATI_SPEC, options.indicStyle)
-            }
-            RomanizationScript.BENGALI -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, BENGALI_SPEC, options.indicStyle)
-            }
-            RomanizationScript.TAMIL -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, TAMIL_SPEC, options.indicStyle)
-            }
-            RomanizationScript.TELUGU -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, TELUGU_SPEC, options.indicStyle)
-            }
-            RomanizationScript.KANNADA -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, KANNADA_SPEC, options.indicStyle)
-            }
-            RomanizationScript.MALAYALAM -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, MALAYALAM_SPEC, options.indicStyle)
-            }
-            RomanizationScript.ODIA -> neuralOrFallback(text, script, options) {
-                romanizeIndic(text, ODIA_SPEC, options.indicStyle)
-            }
-            RomanizationScript.URDU -> neuralOrFallback(text, script, options) {
-                romanizeUrdu(text, options.indicStyle)
-            }
+            RomanizationScript.DEVANAGARI -> neuralResult ?: romanizeIndic(text, DEVANAGARI_SPEC, options.indicStyle)
+            RomanizationScript.GURMUKHI -> neuralResult ?: romanizeIndic(text, GURMUKHI_SPEC, options.indicStyle)
+            RomanizationScript.GUJARATI -> neuralResult ?: romanizeIndic(text, GUJARATI_SPEC, options.indicStyle)
+            RomanizationScript.BENGALI -> neuralResult ?: romanizeIndic(text, BENGALI_SPEC, options.indicStyle)
+            RomanizationScript.TAMIL -> neuralResult ?: romanizeIndic(text, TAMIL_SPEC, options.indicStyle)
+            RomanizationScript.TELUGU -> neuralResult ?: romanizeIndic(text, TELUGU_SPEC, options.indicStyle)
+            RomanizationScript.KANNADA -> neuralResult ?: romanizeIndic(text, KANNADA_SPEC, options.indicStyle)
+            RomanizationScript.MALAYALAM -> neuralResult ?: romanizeIndic(text, MALAYALAM_SPEC, options.indicStyle)
+            RomanizationScript.ODIA -> neuralResult ?: romanizeIndic(text, ODIA_SPEC, options.indicStyle)
+            RomanizationScript.URDU -> neuralResult ?: romanizeUrdu(text, options.indicStyle)
             RomanizationScript.CHINESE -> romanizeChineseFallback(text)
             else -> text
         }

@@ -1,0 +1,191 @@
+package com.andsi.airlyrics.settings.ota
+
+import android.content.Context
+import android.content.Intent
+import androidx.core.content.FileProvider
+import com.andsi.airlyrics.BuildConfig
+import com.andsi.airlyrics.core.prefs.prefs
+import com.andsi.airlyrics.lyrics.romanization.IndicXlitEngine
+import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
+/**
+ * OTA dictionary & short-word transliteration overrides (zero APK reinstall).
+ * Expected JSON format: { "version": 1, "overrides": { "की": "ki", "कब": "kab" } }
+ * or flat map { "की": "ki", ... }.
+ */
+object OtaDictionaryManager {
+    private const val PREFS_NAME = "ota_settings"
+    private const val KEY_DICT_URL = "ota_dict_url"
+    private const val KEY_DICT_VERSION = "ota_dict_version"
+    private const val DICT_FILE = "ota_romanization_overrides.json"
+
+    fun getUrl(context: Context): String = prefs(context, PREFS_NAME).getString(KEY_DICT_URL).orEmpty()
+
+    fun setUrl(context: Context, url: String) {
+        prefs(context, PREFS_NAME).edit { putString(KEY_DICT_URL, url.trim()) }
+    }
+
+    fun getVersion(context: Context): Int = prefs(context, PREFS_NAME).getInt(KEY_DICT_VERSION, 0)
+
+    fun loadCachedOverrides(context: Context) {
+        val file = File(context.applicationContext.filesDir, DICT_FILE)
+        if (!file.isFile) return
+        runCatching {
+            val json = JSONObject(file.readText(Charsets.UTF_8))
+            val map = parseOverridesMap(json)
+            if (map.isNotEmpty()) IndicXlitEngine.setOtaOverrides(map)
+        }
+    }
+
+    fun syncNow(context: Context): Result<Int> = runCatching {
+        val url = getUrl(context)
+        require(url.startsWith("http://") || url.startsWith("https://")) {
+            "Set a valid OTA dictionary URL first"
+        }
+        val body = httpGetText(url)
+        val json = JSONObject(body)
+        val remoteVer = json.optInt("version", 1)
+        val map = parseOverridesMap(json)
+        val target = File(context.applicationContext.filesDir, DICT_FILE)
+        val tmp = File(context.applicationContext.filesDir, "$DICT_FILE.tmp")
+        tmp.writeText(body, Charsets.UTF_8)
+        if (target.exists()) target.delete()
+        check(tmp.renameTo(target))
+        prefs(context, PREFS_NAME).edit { putInt(KEY_DICT_VERSION, remoteVer) }
+        IndicXlitEngine.setOtaOverrides(map)
+        map.size
+    }
+
+    private fun parseOverridesMap(json: JSONObject): Map<String, String> {
+        val obj = json.optJSONObject("overrides") ?: json
+        val map = HashMap<String, String>(obj.length())
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k == "version") continue
+            val v = obj.optString(k)
+            if (k.isNotBlank() && v.isNotBlank()) map[k] = v
+        }
+        return map
+    }
+}
+
+/**
+ * In-app APK self-updater via manifest JSON:
+ * { "versionCode": 24, "versionName": "1.2.13", "apkUrl": "https://...", "sha256": "..." }
+ */
+object AppUpdateChecker {
+    private const val PREFS_NAME = "ota_settings"
+    private const val KEY_UPDATE_URL = "ota_app_update_url"
+
+    data class UpdateInfo(
+        val versionCode: Int,
+        val versionName: String,
+        val apkUrl: String,
+        val sha256: String
+    )
+
+    fun getUrl(context: Context): String = prefs(context, PREFS_NAME).getString(KEY_UPDATE_URL).orEmpty()
+
+    fun setUrl(context: Context, url: String) {
+        prefs(context, PREFS_NAME).edit { putString(KEY_UPDATE_URL, url.trim()) }
+    }
+
+    fun checkForUpdate(context: Context): Result<UpdateInfo?> = runCatching {
+        val url = getUrl(context)
+        require(url.startsWith("http://") || url.startsWith("https://")) {
+            "Set a valid update manifest URL first"
+        }
+        val json = JSONObject(httpGetText(url))
+        val remoteCode = json.optInt("versionCode", 0)
+        val remoteName = json.optString("versionName", remoteCode.toString())
+        val apkUrl = json.optString("apkUrl")
+        val sha256 = json.optString("sha256")
+        if (remoteCode > BuildConfig.VERSION_CODE && apkUrl.isNotBlank()) {
+            UpdateInfo(remoteCode, remoteName, apkUrl, sha256)
+        } else {
+            null
+        }
+    }
+
+    fun downloadAndPromptInstall(
+        context: Context,
+        info: UpdateInfo,
+        onProgress: (Int) -> Unit
+    ): Result<Unit> = runCatching {
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        val tmp = File(updatesDir, "update.apk.tmp")
+        val out = File(updatesDir, "update.apk")
+
+        val conn = (URL(info.apkUrl).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+        }
+        try {
+            if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+            val total = conn.contentLengthLong.coerceAtLeast(1L)
+            var readTotal = 0L
+            conn.inputStream.use { input ->
+                tmp.outputStream().use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                        readTotal += n
+                        onProgress(((readTotal * 100L) / total).toInt().coerceIn(0, 99))
+                    }
+                }
+            }
+        } finally {
+            conn.disconnect()
+        }
+
+        if (info.sha256.isNotBlank()) {
+            val actual = sha256(tmp)
+            check(actual.equals(info.sha256, ignoreCase = true)) { "APK SHA-256 mismatch" }
+        }
+        if (out.exists()) out.delete()
+        check(tmp.renameTo(out))
+        onProgress(100)
+
+        val uri = FileProvider.getUriForFile(context, "${BuildConfig.APPLICATION_ID}.fileprovider", out)
+        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(installIntent)
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n <= 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
+
+private fun httpGetText(url: String): String {
+    val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        connectTimeout = 10_000
+        readTimeout = 15_000
+        instanceFollowRedirects = true
+    }
+    return try {
+        if (conn.responseCode !in 200..299) error("HTTP ${conn.responseCode}")
+        conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    } finally {
+        conn.disconnect()
+    }
+}

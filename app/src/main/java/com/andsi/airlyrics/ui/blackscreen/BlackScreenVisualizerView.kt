@@ -90,8 +90,8 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
                         }
                     activeVisualizer().update(effectiveDt, audio)
                 }
+                invalidate()
             }
-            invalidate()
 
             // Freeze after 10s pause-dim completes (C11) until playback resumes
             if (!isPlaying && pausedAtMs > 0L && (now - pausedAtMs) >= 10_200L) {

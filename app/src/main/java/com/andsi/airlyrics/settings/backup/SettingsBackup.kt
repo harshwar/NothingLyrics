@@ -23,7 +23,8 @@ object SettingsBackup {
         "app_settings",
         "lyrics_offset_store",
         "visualizer_settings",
-        "black_screen_prefs"
+        "black_screen_prefs",
+        "ota_settings"
     )
 
     fun exportToJson(context: Context): String {

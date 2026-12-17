@@ -43,7 +43,7 @@ object KugouLyricsProvider : LyricsProvider {
             cancellationToken = request.cancellationToken
         )
         if (searchResp.code !in 200..299 || searchResp.body.isBlank()) return@runCatching null
-        val root = JSONObject(searchResp.body)
+        val root = runCatching { JSONObject(searchResp.body) }.getOrNull() ?: return@runCatching null
         val candidates = root.optJSONArray("candidates") ?: return@runCatching null
 
         var bestScore = 0
@@ -86,7 +86,7 @@ object KugouLyricsProvider : LyricsProvider {
             cancellationToken = request.cancellationToken
         )
         if (dlResp.code !in 200..299 || dlResp.body.isBlank()) return@runCatching null
-        val dlJson = JSONObject(dlResp.body)
+        val dlJson = runCatching { JSONObject(dlResp.body) }.getOrNull() ?: return@runCatching null
         val content = dlJson.optString("content")
         if (content.isBlank()) return@runCatching null
 
