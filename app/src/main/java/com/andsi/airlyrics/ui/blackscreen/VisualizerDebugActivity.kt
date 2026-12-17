@@ -1,7 +1,9 @@
 package com.andsi.airlyrics.ui.blackscreen
 
+import android.Manifest
 import android.app.Activity
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -13,6 +15,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -38,10 +43,10 @@ class VisualizerDebugActivity : Activity() {
         override fun run() {
             if (::vizView.isInitialized && ::statsText.isInitialized) {
                 statsText.text = String.format(
-                    "DRAW %.2f ms | %d FPS | CAP %d%%",
+                    "%.2fms | %dFPS | %s",
                     vizView.lastDrawTimeMs,
                     settings.fpsCap,
-                    (settings.brightnessCap * 100).toInt()
+                    vizView.audioStatusLabel
                 )
                 handler.postDelayed(this, 400L)
             }
@@ -147,6 +152,29 @@ class VisualizerDebugActivity : Activity() {
             vizView.reloadSettings(settings)
         }
         topRow.addView(bgModeChip, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginEnd = (6 * density).toInt() })
+
+        lateinit var audioChip: TextView
+        audioChip = makeChip(if (settings.audioReactive) "AUDIO ON" else "AUDIO OFF", settings.audioReactive) {
+            val nextAudio = !settings.audioReactive
+            if (nextAudio && ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                Toast.makeText(
+                    this,
+                    "Audio Reactive uses on-device FFT only while Black-Screen Mode is open; never stored or sent.",
+                    Toast.LENGTH_LONG
+                ).show()
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 401)
+                return@makeChip
+            }
+            settings = settings.copy(audioReactive = nextAudio)
+            VisualizerSettingsStore.save(this, settings)
+            audioChip.text = if (nextAudio) "AUDIO ON" else "AUDIO OFF"
+            styleChip(audioChip, nextAudio)
+            vizView.reloadSettings(settings)
+        }
+        topRow.addView(audioChip, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginEnd = (6 * density).toInt() })

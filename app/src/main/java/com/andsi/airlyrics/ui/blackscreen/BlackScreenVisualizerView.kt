@@ -10,6 +10,7 @@ import android.util.AttributeSet
 import android.view.View
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.design.visualizer.AudioFeatures
+import com.andsi.airlyrics.design.visualizer.AudioReactiveEngine
 import com.andsi.airlyrics.design.visualizer.BackgroundVisualizer
 import com.andsi.airlyrics.design.visualizer.DotBucketRenderer
 import com.andsi.airlyrics.design.visualizer.DotFieldVisualizer
@@ -43,6 +44,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     private val terrain = TerrainVisualizer(sharedBuckets)
     private val vinyl = SpinningVinylBackground()
     private val simulatedAudio = SimulatedAudioSource()
+    private val audioEngine = AudioReactiveEngine(context.applicationContext)
 
     private val loopHandler = Handler(Looper.getMainLooper())
     private var running = false
@@ -59,6 +61,9 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     @Volatile
     var lastDrawTimeMs: Float = 0f
         private set
+
+    val audioStatusLabel: String
+        get() = if (!settings.audioReactive) "SIMULATED" else audioEngine.status.label
 
     var externalAudioProvider: (() -> AudioFeatures?)? = null
 
@@ -77,7 +82,12 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
                     vinyl.update(dt, isPlaying)
                 } else {
                     val effectiveDt = if (isPlaying) dt else (dt / 3L).coerceAtLeast(1L)
-                    val audio = externalAudioProvider?.invoke() ?: simulatedAudio.step(effectiveDt, settings.energy)
+                    val audio = externalAudioProvider?.invoke()
+                        ?: if (settings.audioReactive && isPlaying) {
+                            audioEngine.sample(effectiveDt, settings.energy, settings.audioDelayMs)
+                        } else {
+                            simulatedAudio.step(effectiveDt, settings.energy)
+                        }
                     activeVisualizer().update(effectiveDt, audio)
                 }
             }
@@ -232,6 +242,9 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     private fun startLoop() {
         if (running) return
         running = true
+        if (settings.audioReactive && isPlaying) {
+            audioEngine.start()
+        }
         lastFrameMs = SystemClock.uptimeMillis()
         loopHandler.removeCallbacks(frameRunnable)
         loopHandler.post(frameRunnable)
@@ -239,6 +252,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
 
     private fun stopLoop() {
         running = false
+        audioEngine.stop()
         loopHandler.removeCallbacks(frameRunnable)
     }
 

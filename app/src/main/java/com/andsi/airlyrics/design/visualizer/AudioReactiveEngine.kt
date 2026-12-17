@@ -1,0 +1,248 @@
+package com.andsi.airlyrics.design.visualizer
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.media.audiofx.Visualizer
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.max
+import kotlin.math.sqrt
+
+/**
+ * C17-C21: On-device real-time FFT audio analyzer using Android Visualizer API.
+ * - Never records, stores, or transmits audio.
+ * - 32 log-spaced bands (20Hz-8kHz) with 3s decaying AGC and fast-attack/slow-decay smoothing.
+ * - Spectral flux bass beat detection (mean + 1.5*stdDev, 250ms cooldown).
+ * - Ring buffer for -200..+200ms audio delay alignment.
+ * - Falls back to Calm Mode if silent for 2s, or Simulated if unavailable.
+ */
+internal class AudioReactiveEngine(private val context: Context) {
+
+    enum class SourceStatus(val label: String) {
+        OFF("OFF"),
+        LIVE("LIVE AUDIO"),
+        CALM("CALM"),
+        SIMULATED("SIMULATED")
+    }
+
+    private var visualizer: Visualizer? = null
+    private var running = false
+    private val simulatedFallback = SimulatedAudioSource()
+
+    @Volatile
+    var status: SourceStatus = SourceStatus.OFF
+        private set
+
+    // 32 log-spaced bands & AGC state
+    private val smoothedBands = FloatArray(32)
+    private var agcPeak = 12f
+    private var prevBassEnergy = 0f
+    private val fluxWindow = FloatArray(45) // ~1s at ~45Hz
+    private var fluxHead = 0
+    private var fluxCount = 0
+    private var lastBeatMs = 0L
+    private var lastNonZeroMs = 0L
+
+    // Ring buffer for audio delay (-200..+200ms)
+    private class Snapshot(
+        var timestampMs: Long = 0L,
+        var level: Float = 0f,
+        var bass: Float = 0f,
+        var mid: Float = 0f,
+        var treble: Float = 0f,
+        var beat: Boolean = false,
+        var beatStrength: Float = 0f,
+        val spectrum: FloatArray = FloatArray(32)
+    )
+
+    private val ringSize = 24
+    private val ring = Array(ringSize) { Snapshot() }
+    private var ringHead = 0
+    private val lock = Any()
+    private val outputSpectrum = FloatArray(32)
+
+    fun hasPermission(): Boolean = ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.RECORD_AUDIO
+    ) == PackageManager.PERMISSION_GRANTED
+
+    fun start(sessionId: Int = 0) {
+        if (running) return
+        if (!hasPermission()) {
+            status = SourceStatus.SIMULATED
+            return
+        }
+        val created = runCatching {
+            val v = Visualizer(sessionId)
+            val range = Visualizer.getCaptureSizeRange()
+            val targetSize = 1024.coerceIn(range[0], range[1])
+            v.captureSize = targetSize
+            val rate = (Visualizer.getMaxCaptureRate() / 2).coerceAtLeast(1000)
+            v.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
+                override fun onWaveFormDataCapture(v: Visualizer?, waveform: ByteArray?, samplingRate: Int) = Unit
+                override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, samplingRate: Int) {
+                    if (fft != null && fft.size >= 4) {
+                        processFft(fft, samplingRate / 1000f)
+                    }
+                }
+            }, rate, false, true)
+            v.enabled = true
+            v
+        }.getOrNull()
+
+        if (created != null) {
+            visualizer = created
+            running = true
+            lastNonZeroMs = SystemClock.uptimeMillis()
+            status = SourceStatus.LIVE
+        } else {
+            status = SourceStatus.SIMULATED
+        }
+    }
+
+    fun stop() {
+        running = false
+        runCatching {
+            visualizer?.enabled = false
+            visualizer?.release()
+        }
+        visualizer = null
+        status = SourceStatus.OFF
+    }
+
+    fun sample(dtMs: Long, energy: Float, delayMs: Int): AudioFeatures {
+        val now = SystemClock.uptimeMillis()
+        if (!running) {
+            status = SourceStatus.SIMULATED
+            return simulatedFallback.step(dtMs, energy)
+        }
+
+        if (now - lastNonZeroMs > 2000L) {
+            status = SourceStatus.CALM
+            return AudioFeatures(
+                level = 0.08f,
+                bass = 0.08f,
+                mid = 0.08f,
+                treble = 0.05f,
+                beat = false,
+                beatStrength = 0f,
+                spectrum = AudioFeatures.EMPTY_SPECTRUM
+            )
+        }
+
+        status = SourceStatus.LIVE
+        val targetTs = now - delayMs.coerceIn(0, 200)
+        synchronized(lock) {
+            var best = ring[(ringHead - 1 + ringSize) % ringSize]
+            var bestDiff = Long.MAX_VALUE
+            for (s in ring) {
+                if (s.timestampMs <= 0L) continue
+                val diff = kotlin.math.abs(s.timestampMs - targetTs)
+                if (diff < bestDiff) {
+                    bestDiff = diff
+                    best = s
+                }
+            }
+            System.arraycopy(best.spectrum, 0, outputSpectrum, 0, 32)
+            return AudioFeatures(
+                level = best.level,
+                bass = best.bass,
+                mid = best.mid,
+                treble = best.treble,
+                beat = best.beat,
+                beatStrength = best.beatStrength,
+                spectrum = outputSpectrum
+            )
+        }
+    }
+
+    private fun processFft(fft: ByteArray, sampleRateHz: Float) {
+        val now = SystemClock.uptimeMillis()
+        val bins = fft.size / 2
+        val nyquist = (sampleRateHz / 2f).coerceAtLeast(8000f)
+        val minFreq = 20f
+        val maxFreq = 8000f.coerceAtMost(nyquist)
+        val logRatio = ln((maxFreq / minFreq).toDouble()).toFloat()
+
+        var framePeak = 0.001f
+        val rawBands = FloatArray(32)
+        for (b in 0 until 32) {
+            val fLow = minFreq * kotlin.math.exp((logRatio * b / 32f).toDouble()).toFloat()
+            val fHigh = minFreq * kotlin.math.exp((logRatio * (b + 1) / 32f).toDouble()).toFloat()
+            val binLow = ((fLow / nyquist) * bins).toInt().coerceIn(1, bins - 1)
+            val binHigh = ((fHigh / nyquist) * bins).toInt().coerceIn(binLow, bins - 1)
+            var sum = 0f
+            var cnt = 0
+            for (k in binLow..binHigh) {
+                val re = fft[2 * k].toFloat()
+                val im = fft[2 * k + 1].toFloat()
+                sum += hypot(re, im)
+                cnt++
+            }
+            val mag = if (cnt > 0) sum / cnt else 0f
+            rawBands[b] = mag
+            if (mag > framePeak) framePeak = mag
+        }
+
+        // 3s decaying AGC
+        agcPeak = max(framePeak, agcPeak * 0.992f).coerceAtLeast(8f)
+
+        var bassSum = 0f
+        var midSum = 0f
+        var trebleSum = 0f
+        for (b in 0 until 32) {
+            val norm = (rawBands[b] / agcPeak).coerceIn(0f, 1f)
+            val coeff = if (norm > smoothedBands[b]) 0.5f else 0.12f
+            smoothedBands[b] += (norm - smoothedBands[b]) * coeff
+            when {
+                b < 10 -> bassSum += smoothedBands[b]   // ~20-150 Hz
+                b < 24 -> midSum += smoothedBands[b]    // ~150Hz-2kHz
+                else -> trebleSum += smoothedBands[b]   // ~2-8kHz
+            }
+        }
+
+        val bass = (bassSum / 10f).coerceIn(0f, 1f)
+        val mid = (midSum / 14f).coerceIn(0f, 1f)
+        val treble = (trebleSum / 8f).coerceIn(0f, 1f)
+        val level = (bass * 0.55f + mid * 0.3f + treble * 0.15f).coerceIn(0f, 1f)
+        if (level > 0.02f) {
+            lastNonZeroMs = now
+        }
+
+        // Spectral flux beat detection in bass band
+        val flux = max(0f, bass - prevBassEnergy)
+        prevBassEnergy = bass
+        fluxWindow[fluxHead] = flux
+        fluxHead = (fluxHead + 1) % fluxWindow.size
+        if (fluxCount < fluxWindow.size) fluxCount++
+
+        var mean = 0f
+        for (i in 0 until fluxCount) mean += fluxWindow[i]
+        mean /= fluxCount.coerceAtLeast(1)
+        var varSum = 0f
+        for (i in 0 until fluxCount) {
+            val d = fluxWindow[i] - mean
+            varSum += d * d
+        }
+        val stdDev = sqrt(varSum / fluxCount.coerceAtLeast(1))
+        val threshold = mean + 1.5f * stdDev
+        val isBeat = flux > threshold && flux > 0.03f && (now - lastBeatMs) >= 250L
+        if (isBeat) lastBeatMs = now
+
+        synchronized(lock) {
+            val slot = ring[ringHead]
+            slot.timestampMs = now
+            slot.level = level
+            slot.bass = bass
+            slot.mid = mid
+            slot.treble = treble
+            slot.beat = isBeat
+            slot.beatStrength = if (isBeat) (flux * 3f).coerceIn(0.3f, 1f) else 0f
+            System.arraycopy(smoothedBands, 0, slot.spectrum, 0, 32)
+            ringHead = (ringHead + 1) % ringSize
+        }
+    }
+}
