@@ -181,23 +181,30 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
                                     (1.8f + rawAudio.beatStrength * 3.0f).coerceAtMost(5.0f)
                                 }
                             }
-                            val hit = rawHit * settings.adaptiveMotionStrength
+                            val shakeScale = if (settings.textShakeEnabled) {
+                                settings.adaptiveMotionStrength * settings.textShakeStrength * 0.4f
+                            } else {
+                                0f
+                            }
+                            val hit = rawHit * shakeScale
                             val isHeavyDrop = tempo.isDrop || rawAudio.beatStrength >= 0.78f
                             if (hit > shakeImpulse) {
                                 shakeImpulse = hit
-                                if (isHeavyDrop) {
+                                if (isHeavyDrop && shakeScale > 0f) {
                                     dropWobbleSign = -dropWobbleSign
                                     dropWobbleImpulse = hit * 0.35f * dropWobbleSign
                                 }
                             }
                             val rawPunch = if (isSteadyGroove) 0.012f else (0.016f + rawAudio.bass * 0.020f).coerceAtMost(0.036f)
-                            val punch = rawPunch * settings.adaptiveMotionStrength
+                            val punch = rawPunch * shakeScale
                             if (punch > punchImpulse) punchImpulse = punch
-                            onBeatKick?.invoke(
-                                hit,
-                                if (isHeavyDrop) dropWobbleImpulse else 0f,
-                                1f + punch
-                            )
+                            if (shakeScale > 0f) {
+                                onBeatKick?.invoke(
+                                    hit,
+                                    if (isHeavyDrop) dropWobbleImpulse else 0f,
+                                    1f + punch
+                                )
+                            }
                         }
                         prevBass = rawAudio.bass
                         shakeImpulse *= kotlin.math.exp(-dt / 85f)

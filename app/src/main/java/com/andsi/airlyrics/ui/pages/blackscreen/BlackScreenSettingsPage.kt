@@ -172,8 +172,26 @@ internal fun createBlackScreenSettingsPage(activity: MainUiHost): View = with(ac
         addView(settingSwitch(activity, "Audio Reactive (Live Mic / Mix)", current.audioReactive) { checked ->
             current = VisualizerSettingsStore.update(activity) { it.copy(audioReactive = checked) }
         })
-        addView(settingSwitch(activity, "Adaptive Motion & Kick Bounce", current.adaptiveMotionEnabled) { checked ->
+        addView(settingSwitch(activity, "Adaptive Motion", current.adaptiveMotionEnabled) { checked ->
             current = VisualizerSettingsStore.update(activity) { it.copy(adaptiveMotionEnabled = checked) }
+        })
+        addView(settingSwitch(activity, "Text Shake / Kick Bounce", current.textShakeEnabled) { checked ->
+            current = VisualizerSettingsStore.update(activity) { it.copy(textShakeEnabled = checked) }
+        })
+        val shakeLabel = label(activity, "${(current.textShakeStrength * 100).roundToInt()}%", colorTextStrong)
+        addView(LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, dp(2))
+            addView(label(activity, "TEXT SHAKE INTENSITY", colorTextMuted), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(shakeLabel)
+        })
+        addView(DottedSliderView(activity).apply {
+            value = current.textShakeStrength.coerceIn(0f, 1f)
+            onValueChanged = { f ->
+                val v = f.coerceIn(0f, 1f)
+                shakeLabel.text = "${(v * 100).roundToInt()}%"
+                current = VisualizerSettingsStore.update(activity) { it.copy(textShakeStrength = v) }
+            }
         })
         val strengthLabel = label(activity, "${(current.adaptiveMotionStrength * 100).roundToInt()}%", colorTextStrong)
         addView(LinearLayout(activity).apply {

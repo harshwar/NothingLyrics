@@ -17,7 +17,9 @@ data class VisualizerSettings(
     val audioReactive: Boolean = false,
     val audioDelayMs: Int = 0,
     val adaptiveMotionEnabled: Boolean = true,
-    val adaptiveMotionStrength: Float = 1.0f
+    val adaptiveMotionStrength: Float = 1.0f,
+    val textShakeEnabled: Boolean = true,
+    val textShakeStrength: Float = 0.25f
 )
 
 object VisualizerSettingsStore {
@@ -33,6 +35,8 @@ object VisualizerSettingsStore {
     private const val KEY_AUDIO_DELAY_MS = "audio_delay_ms"
     private const val KEY_ADAPTIVE_MOTION_ENABLED = "adaptive_motion_enabled"
     private const val KEY_ADAPTIVE_MOTION_STRENGTH = "adaptive_motion_strength"
+    private const val KEY_TEXT_SHAKE_ENABLED = "text_shake_enabled"
+    private const val KEY_TEXT_SHAKE_STRENGTH = "text_shake_strength"
 
     private fun store(context: Context) = prefs(context, PREFS_NAME)
 
@@ -49,7 +53,9 @@ object VisualizerSettingsStore {
             audioReactive = p.getBoolean(KEY_AUDIO_REACTIVE, true),
             audioDelayMs = p.getInt(KEY_AUDIO_DELAY_MS, 0).coerceIn(-200, 200),
             adaptiveMotionEnabled = p.getBoolean(KEY_ADAPTIVE_MOTION_ENABLED, true),
-            adaptiveMotionStrength = p.getFloat(KEY_ADAPTIVE_MOTION_STRENGTH, 1.0f).coerceIn(0f, 1f)
+            adaptiveMotionStrength = p.getFloat(KEY_ADAPTIVE_MOTION_STRENGTH, 1.0f).coerceIn(0f, 1f),
+            textShakeEnabled = p.getBoolean(KEY_TEXT_SHAKE_ENABLED, true),
+            textShakeStrength = p.getFloat(KEY_TEXT_SHAKE_STRENGTH, 0.25f).coerceIn(0f, 1f)
         )
     }
 
@@ -66,6 +72,8 @@ object VisualizerSettingsStore {
             putInt(KEY_AUDIO_DELAY_MS, next.audioDelayMs.coerceIn(-200, 200))
             putBoolean(KEY_ADAPTIVE_MOTION_ENABLED, next.adaptiveMotionEnabled)
             putFloat(KEY_ADAPTIVE_MOTION_STRENGTH, next.adaptiveMotionStrength.coerceIn(0f, 1f))
+            putBoolean(KEY_TEXT_SHAKE_ENABLED, next.textShakeEnabled)
+            putFloat(KEY_TEXT_SHAKE_STRENGTH, next.textShakeStrength.coerceIn(0f, 1f))
         }
     }
 
