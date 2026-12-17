@@ -523,7 +523,6 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             visualizerView.setVisualizerActive(true)
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        proximitySensor?.let { sensorManager?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         handler.postDelayed(pixelShiftRunnable, 45_000L)
         busJob?.cancel()
         busJob = activityScope.launch {
@@ -538,7 +537,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 if (state.isLoadingLyrics && state.title.isNotBlank()) {
                     stopGapPulse()
                     lastDisplayedLyric = ""
-                    currentLineView.visibility = View.INVISIBLE
+                    currentLineView.visibility = View.GONE
                     trackCardView.visibility = View.VISIBLE
                     trackTitleView.text = state.title.uppercase(Locale.getDefault())
                     trackArtistView.text = state.artist
@@ -551,14 +550,15 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                     }
                 } else {
                     trackCardView.visibility = View.GONE
+                    val wasGone = currentLineView.visibility != View.VISIBLE
                     currentLineView.visibility = View.VISIBLE
+                    currentLineView.alpha = 1f
+                    if (wasGone) currentLineView.requestLayout()
                     if (state.currentLine.isNotBlank()) {
                         val formatted = formatBlackScreenLyric(state.currentLine)
                         updateBlackScreenLine(formatted)
                     } else if (currentLineView.text.isNullOrBlank()) {
                         updateBlackScreenLine(formatBlackScreenLyric("No active lyrics"))
-                    } else {
-                        currentLineView.alpha = 1f
                     }
                     metaView.visibility = View.GONE
                     nextLineView.visibility = View.GONE
@@ -790,16 +790,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         super.onDestroy()
     }
 
-    override fun onSensorChanged(event: SensorEvent) {
-        val maxRange = proximitySensor?.maximumRange ?: 5f
-        val covered = event.values.firstOrNull()?.let { it < maxRange } == true
-        if (covered != isPocketCovered) {
-            isPocketCovered = covered
-            contentGroup.visibility = if (covered) View.INVISIBLE else View.VISIBLE
-            if (covered) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        }
-    }
+    override fun onSensorChanged(event: SensorEvent) = Unit
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 

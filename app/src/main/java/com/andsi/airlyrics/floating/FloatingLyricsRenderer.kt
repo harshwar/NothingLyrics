@@ -269,7 +269,9 @@ internal class FloatingLyricsRenderer(
         currentMessage = emptyText
         if (!hasRenderableLyrics()) {
             clearTimeline()
-            setTextImmediately(emptyText())
+            val empty = emptyText()
+            setTextImmediately(empty)
+            BlackScreenLyricsBus.update(empty, "", mediaMetaProvider(), playbackClock.isPlaying)
             return ParsedLyricsAvailability.EMPTY
         }
 
