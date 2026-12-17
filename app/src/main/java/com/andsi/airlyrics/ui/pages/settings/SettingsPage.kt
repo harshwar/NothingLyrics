@@ -11,5 +11,6 @@ internal fun createSettingsPage(activity: MainUiHost, animateChildren: Boolean =
         SettingsSubPage.LYRICS -> createLyricsSettingsPage(activity)
         SettingsSubPage.SAVED_LYRICS -> createSavedLyricsPage(activity)
         SettingsSubPage.ABOUT -> createAboutSettingsPage(activity, animateChildren)
+        SettingsSubPage.LOGS -> createLogsSettingsPage(activity)
     }
 }

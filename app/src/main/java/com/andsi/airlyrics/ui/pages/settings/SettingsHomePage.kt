@@ -49,6 +49,18 @@ internal fun createSettingsHomePage(activity: MainUiHost, animateChildren: Boole
         }
     )
 
+    categories.addView(
+        settingsCategoryCard(
+            title = "Logs",
+            subtitle = "Button actions, lyrics lookups & update events",
+            status = "${com.andsi.airlyrics.core.logging.AppLogStore.count()} entries",
+            iconRes = R.drawable.ic_air_info
+        ) {
+            com.andsi.airlyrics.core.logging.AppLogStore.log("UI", "Opened Settings -> Logs")
+            uiActions.openSettingsSubPage(SettingsSubPage.LOGS)
+        }
+    )
+
     categories.addLeading(aboutSettingsCard())
     container.addView(categories)
     container.addView(createAppearanceColoursSection(activity))

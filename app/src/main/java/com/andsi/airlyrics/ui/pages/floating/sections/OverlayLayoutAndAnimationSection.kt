@@ -407,6 +407,7 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
             updateBtn.isEnabled = false
             updateBtn.alpha = 0.65f
             updateBtn.text = "CHECKING..."
+            com.andsi.airlyrics.core.logging.AppLogStore.log("OTA", "Check Update pressed (current v${BuildConfig.VERSION_NAME})")
             Thread {
                 val check = AppUpdateChecker.checkForUpdate(host)
                 root.post {

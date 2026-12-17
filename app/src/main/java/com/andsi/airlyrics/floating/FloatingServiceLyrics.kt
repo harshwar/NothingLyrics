@@ -87,6 +87,10 @@ internal fun FloatingLyricsService.reloadCurrentLyrics() {
 }
 
 internal fun FloatingLyricsService.handleLyricsChanged(change: LyricsChange) {
+    com.andsi.airlyrics.core.logging.AppLogStore.log(
+        "LyricsSync",
+        "Broadcast change=${change.kind} target=${change.target?.title ?: "library"}"
+    )
     if (currentMedia.isEmpty) return
     if (change.target?.let { !currentMedia.toSongIdentity().matchesTitleAndArtist(it) } == true) return
 
@@ -176,6 +180,10 @@ internal fun FloatingLyricsService.applyLyricsResult(
 
     renderer.clear()
     val failureText = lookupFailureText(result.exceptionOrNull(), media)
+    com.andsi.airlyrics.core.logging.AppLogStore.log(
+        "LyricsSync",
+        "Showing fallback/not-found for '${media.title}': ${result.exceptionOrNull()?.message ?: "null result"}"
+    )
     renderer.show { failureText }
     BlackScreenLyricsBus.update(currentLine = failureText, meta = media.displayText, isPlaying = playbackClock.isPlaying)
     markLyricsUnavailable(media.playbackLyricsKey())

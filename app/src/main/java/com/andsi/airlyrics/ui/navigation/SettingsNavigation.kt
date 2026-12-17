@@ -19,6 +19,6 @@ internal data class SettingsNavigation(
 
 private fun SettingsSubPage.depth(): Int = when (this) {
     SettingsSubPage.HOME -> 0
-    SettingsSubPage.SYSTEM, SettingsSubPage.LYRICS, SettingsSubPage.ABOUT -> 1
+    SettingsSubPage.SYSTEM, SettingsSubPage.LYRICS, SettingsSubPage.ABOUT, SettingsSubPage.LOGS -> 1
     SettingsSubPage.SAVED_LYRICS -> 2
 }

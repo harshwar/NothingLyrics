@@ -2,7 +2,7 @@ package com.andsi.airlyrics.ui.navigation
 
 internal enum class Page { MEDIA, FLOATING, SETTINGS }
 
-internal enum class SettingsSubPage { HOME, SYSTEM, LYRICS, SAVED_LYRICS, ABOUT }
+internal enum class SettingsSubPage { HOME, SYSTEM, LYRICS, SAVED_LYRICS, ABOUT, LOGS }
 
 internal fun SettingsSubPage.parentPage(): SettingsSubPage? {
     return when (this) {
@@ -10,6 +10,7 @@ internal fun SettingsSubPage.parentPage(): SettingsSubPage? {
         SettingsSubPage.SAVED_LYRICS -> SettingsSubPage.LYRICS
         SettingsSubPage.SYSTEM,
         SettingsSubPage.LYRICS,
-        SettingsSubPage.ABOUT -> SettingsSubPage.HOME
+        SettingsSubPage.ABOUT,
+        SettingsSubPage.LOGS -> SettingsSubPage.HOME
     }
 }

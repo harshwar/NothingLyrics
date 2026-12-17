@@ -45,22 +45,46 @@ internal object ManualLyricsSelectionStore {
         val selected = runCatching {
             val doc = JSONObject(String(bytes, Charsets.UTF_8))
             if (doc.getString("directory") != LyricsStoragePaths.selectionScope(context)) return@runCatching null
-            val local = LyricsTextStorageOps.readLyricsTextInfo(context, song.title, song.artist, song.durationMs)
-            if (local != null && local.provenance in setOf(LyricsStorage.PROVENANCE_MANUAL_IMPORT, LyricsStorage.PROVENANCE_MANUAL_EDIT, LyricsStorage.PROVENANCE_WORD_BY_WORD_FALLBACK)
-                && local.updatedAt > doc.getLong("selectedAt")) return@runCatching null
+            val docKey = doc.optString("key")
+            val docProvider = doc.optString("provider")
+            val exactLocal = LyricsTextStorageOps.readLyricsTextInfo(context, song.title, song.artist, song.durationMs)
+            val fallbackEntry = if (exactLocal == null || exactLocal.indexKey != docKey) {
+                LyricsIndexStore.read(context).firstOrNull { it.key == docKey }
+                    ?: LyricsIndexStore.read(context).firstOrNull {
+                        it.title.equals(song.title, ignoreCase = true) &&
+                            it.artist.equals(song.artist, ignoreCase = true)
+                    }
+            } else null
+
+            val resolvedKey = exactLocal?.indexKey ?: fallbackEntry?.key ?: return@runCatching null
+            val resolvedProvider = exactLocal?.providerId ?: fallbackEntry?.providerId ?: return@runCatching null
+            val resolvedUpdatedAt = exactLocal?.updatedAt ?: fallbackEntry?.updatedAt ?: 0L
+            val resolvedProvenance = exactLocal?.provenance ?: fallbackEntry?.provenance ?: LyricsStorage.PROVENANCE_DOWNLOADED
+            val resolvedIsUntimed = exactLocal?.isUntimed ?: fallbackEntry?.isUntimed ?: false
+            val resolvedUntimedTranslation = exactLocal?.untimedTranslation ?: fallbackEntry?.untimedTranslation
+            val resolvedUnisonOrigin = exactLocal?.unisonOrigin ?: fallbackEntry?.unisonOrigin
+
+            if (resolvedProvenance in setOf(LyricsStorage.PROVENANCE_MANUAL_IMPORT, LyricsStorage.PROVENANCE_MANUAL_EDIT, LyricsStorage.PROVENANCE_WORD_BY_WORD_FALLBACK)
+                && resolvedUpdatedAt > doc.getLong("selectedAt")) return@runCatching null
             if (doc.getString("kind") == "spicy") {
                 return@runCatching null
             } else {
-                if (local == null || local.indexKey != doc.getString("key") || local.providerId != doc.getString("provider")) return@runCatching null
-                val lyricsText = LyricsTextStorageOps.readLyricsText(context, song.title, song.artist, song.durationMs) ?: return@runCatching null
-                val entry = LyricsIndexStore.find(context, song.title, song.artist, song.durationMs)
+                if (resolvedKey != docKey || resolvedProvider != docProvider) return@runCatching null
+                val lyricsText = if (exactLocal != null && exactLocal.indexKey == docKey) {
+                    LyricsTextStorageOps.readLyricsText(context, song.title, song.artist, song.durationMs)
+                } else {
+                    fallbackEntry?.lyricsTextFile?.takeIf { it.isNotBlank() }?.let {
+                        LyricsFileStore.readManagedLyrics(context, it)
+                    }
+                } ?: return@runCatching null
+                val entry = if (fallbackEntry != null) fallbackEntry else LyricsIndexStore.find(context, song.title, song.artist, song.durationMs)
                 // Legacy selections lack a binding between their text and word file. Provider
                 // and song identity alone cannot prove ownership, so keep their lyricsText lyrics.
-                val ref = if (local.isUntimed) null else doc.optJSONObject("words")
+                val ref = if (resolvedIsUntimed) null else doc.optJSONObject("words")
                 val json = if (ref != null && entry != null &&
                     entry.key == ref.optString("key") && entry.wordByWordFile == ref.optString("path") &&
                     entry.wordByWordProviderId == ref.optString("provider") &&
-                    entry.wordByWordUnisonOrigin == local.unisonOrigin &&
+                    entry.wordByWordUnisonOrigin == resolvedUnisonOrigin &&
                     digest(lyricsText) == ref.optString("plainDigest")) {
                     LyricsFileStore.readManagedLyrics(context, entry.wordByWordFile)
                         ?.takeIf { digest(it) == ref.optString("digest") }
@@ -68,13 +92,29 @@ internal object ManualLyricsSelectionStore {
                 val payload = json?.let { JSONObject(it) }
                 val origLrc = payload?.takeUnless { it.isNull("originalLrc") }?.optString("originalLrc")
                 val transLrc = payload?.takeUnless { it.isNull("translatedLrc") }?.optString("translatedLrc")?.takeIf { it.isNotEmpty() }
-                Selection(LyricsProviderResult("local", "Local lyrics", if (local.isUntimed) "" else origLrc ?: lyricsText,
+                val resolvedInfo = exactLocal ?: LyricsStorage.StoredLyricsTextInfo(
+                    indexKey = resolvedKey,
+                    title = fallbackEntry?.title ?: song.title,
+                    artist = fallbackEntry?.artist ?: song.artist,
+                    durationMs = fallbackEntry?.durationMs ?: song.durationMs,
+                    lyricsTextFileName = fallbackEntry?.lyricsTextFile?.substringAfterLast('/').orEmpty(),
+                    provenance = resolvedProvenance,
+                    providerId = resolvedProvider,
+                    updatedAt = resolvedUpdatedAt,
+                    matchedTitle = fallbackEntry?.matchedTitle.orEmpty(),
+                    matchedArtist = fallbackEntry?.matchedArtist.orEmpty(),
+                    matchedDurationMs = fallbackEntry?.matchedDurationMs ?: song.durationMs,
+                    isUntimed = resolvedIsUntimed,
+                    untimedTranslation = resolvedUntimedTranslation,
+                    unisonOrigin = resolvedUnisonOrigin
+                )
+                Selection(LyricsProviderResult("local", "Local lyrics", if (resolvedIsUntimed) "" else origLrc ?: lyricsText,
                     translatedLrc = transLrc,
                     wordByWordLines = json?.let { WordByWordLyricsJsonCodec.parseWordByWordLinesJson(it) }.orEmpty(),
                     matchedTitle = song.title, matchedArtist = song.artist, matchedAlbum = song.album,
                     matchedDurationMs = song.durationMs, manualLocal = true, selectedManually = true,
-                    untimedLyrics = if (local.isUntimed) com.andsi.airlyrics.lyrics.UntimedLyrics(lyricsText, local.untimedTranslation) else null,
-                    unisonOrigin = local.unisonOrigin), local)
+                    untimedLyrics = if (resolvedIsUntimed) com.andsi.airlyrics.lyrics.UntimedLyrics(lyricsText, resolvedUntimedTranslation) else null,
+                    unisonOrigin = resolvedUnisonOrigin), resolvedInfo)
             }
         }.getOrNull()
         if (selected == null) selectionFile.delete()

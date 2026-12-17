@@ -38,13 +38,22 @@ internal class LyricsResultCommitter(context: Context) {
         approvedRevision: String?,
     ): Boolean {
         val mode = LyricsSearchMode.Original
+        LyricsNegativeCache.clearEntry(context, target.title, target.artist, target.durationMs)
+        if (target.durationMs > 0L) {
+            LyricsNegativeCache.clearEntry(context, target.title, target.artist, 0L)
+        }
         return LyricsSearchCoordinator.begin(target, token, LyricsSearchOrigin.Manual, mode).use { lease ->
-            commit(lease, LyricsChange.updated(target)) {
+            val ok = commit(lease, LyricsChange.updated(target)) {
                 require(result.access?.isExpired() != true) { "Preview expired" }
                 val revision = protectedRevision(target)
                 if (revision != null && revision != approvedRevision) return@commit null
                 ManualLyricsSelectionStore.commit(context, target, mode, result, manual = true, saveLyricsText = true)
             } != null
+            com.andsi.airlyrics.core.logging.AppLogStore.log(
+                "LyricsApply",
+                "Apply '${target.title}' (${target.durationMs}ms) from ${result.providerId} -> ok=$ok"
+            )
+            ok
         }
     }
 

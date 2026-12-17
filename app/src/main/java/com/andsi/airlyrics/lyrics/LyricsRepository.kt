@@ -115,7 +115,7 @@ private const val NON_MUSIC_DURATION_MS = 12L * 60L * 1000L
 
 internal object LyricsNegativeCache {
     private const val PREFS_NAME = "lyrics_negative_cache"
-    private const val TTL_MS = 24L * 60L * 60L * 1000L
+    private const val TTL_MS = 30L * 60L * 1000L
 
     private fun key(title: String, artist: String, durationMs: Long): String {
         val normTitle = TrackMatcher.normalizeText(title)
@@ -245,6 +245,7 @@ internal class LyricsRepositoryEngine(
             }
 
             localLyricsProvider.fetch(request).getOrThrow()?.let { local ->
+                com.andsi.airlyrics.core.logging.AppLogStore.log("Lyrics", "Local hit for '${title}' (${durationMs}ms)")
                 return@runCatching attachLocalWordByWordLyricsIfAvailable(
                     appContext, local, title, artist, durationMs, request.wantWords,
                 )
@@ -258,9 +259,13 @@ internal class LyricsRepositoryEngine(
                 cancellationToken?.throwIfCancellationRequested()
                 if (cached?.precision == LyricsPrecision.WORD) return@runCatching cached
             }
-            if (!settings.autoSearchOnline) return@runCatching null
+            if (!settings.autoSearchOnline) {
+                com.andsi.airlyrics.core.logging.AppLogStore.log("Lyrics", "Auto online search disabled for '${title}'")
+                return@runCatching null
+            }
             if (LyricsMetadataGuard.isAdvertisement(title, artist)) return@runCatching null
             if (!bypassNegativeCache && LyricsNegativeCache.isCachedNotFound(appContext, title, artist, durationMs)) {
+                com.andsi.airlyrics.core.logging.AppLogStore.log("Lyrics", "Skipped '${title}' (${durationMs}ms): negative cache hit")
                 return@runCatching null
             }
             cancellationToken?.throwIfCancellationRequested()
@@ -308,6 +313,10 @@ internal class LyricsRepositoryEngine(
                     LyricsMetadataGuard.isConfidentMatch(title, artist, album, durationMs, result)
             }
             if (guardedOnline == null) {
+                com.andsi.airlyrics.core.logging.AppLogStore.log(
+                    "Lyrics",
+                    "Not found for '${title}' (${durationMs}ms) [raw=${onlineLyricsResult != null}]"
+                )
                 LyricsNegativeCache.markNotFound(appContext, title, artist, durationMs)
                 return@runCatching null
             }
