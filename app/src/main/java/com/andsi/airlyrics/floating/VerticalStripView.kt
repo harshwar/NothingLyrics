@@ -4,11 +4,14 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.View
 import androidx.core.graphics.withRotation
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
+import com.andsi.airlyrics.ui.theme.NothingTypography
 
 enum class StripEdge { LEFT, RIGHT }
 
@@ -51,7 +54,8 @@ class VerticalStripView(context: Context) : View(context) {
         }
 
     private val density = context.resources.displayMetrics.density
-    private val scaledDensity = context.resources.displayMetrics.scaledDensity
+    private val baseTypeface = NothingTypography.geistSans(context)
+    private val boldTypeface = Typeface.create(baseTypeface, Typeface.BOLD)
     private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -90,16 +94,23 @@ class VerticalStripView(context: Context) : View(context) {
         for ((index, rawLine) in lines.withIndex()) {
             val isActive = index == activeIndex
             textPaint.color = if (isActive) theme.overlayActiveLyric else theme.overlayNeighbourLines
-            textPaint.textSize = (textSizeSp * if (isActive) 1f else 0.85f) * scaledDensity
+            textPaint.typeface = if (isActive) boldTypeface else baseTypeface
+            textPaint.textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP,
+                textSizeSp * if (isActive) 1f else 0.85f,
+                resources.displayMetrics
+            )
             if (!panelMode) {
                 textPaint.setShadowLayer(4f * density, 0f, 0f, theme.overlayHalo)
             } else {
                 textPaint.clearShadowLayer()
             }
 
+            val minTextPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 10f, resources.displayMetrics)
+            val stepPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 1f, resources.displayMetrics)
             var display = rawLine
-            while (textPaint.measureText(display) > maxTextLen && textPaint.textSize > 10f * scaledDensity) {
-                textPaint.textSize -= scaledDensity
+            while (textPaint.measureText(display) > maxTextLen && textPaint.textSize > minTextPx) {
+                textPaint.textSize -= stepPx
             }
             display = TextUtils.ellipsize(display, textPaint, maxTextLen, TextUtils.TruncateAt.END).toString()
 

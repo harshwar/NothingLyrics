@@ -160,24 +160,22 @@ internal object ManualLyricsSelectionStore {
             fun restore(block: () -> Unit) {
                 runCatching(block).exceptionOrNull()?.let(error::addSuppressed)
             }
-            if (index != null) {
-                restore {
-                    if (oldPlain == null) {
-                        if (LyricsFileStore.managedLyricsExists(context, relativeFile))
-                            check(LyricsFileStore.deleteManagedLyrics(context, relativeFile))
-                    } else check(LyricsFileStore.writeManagedLyrics(context, fileName, oldPlain))
-                }
-                restore {
-                    if (oldWords == null) {
-                        if (LyricsFileStore.managedLyricsExists(context, wordPath))
-                            check(LyricsFileStore.deleteManagedLyrics(context, wordPath))
-                    } else check(LyricsFileStore.writeManagedLyrics(context, wordFileName, oldWords))
-                }
-                if (oldPath != null && oldOther != null) restore {
-                    check(LyricsFileStore.writeManagedLyrics(context, oldPath.substringAfterLast('/'), oldOther))
-                }
-                restore { check(LyricsIndexStore.restoreRaw(context, index)) }
+            restore {
+                if (oldPlain == null) {
+                    if (LyricsFileStore.managedLyricsExists(context, relativeFile))
+                        check(LyricsFileStore.deleteManagedLyrics(context, relativeFile))
+                } else check(LyricsFileStore.writeManagedLyrics(context, fileName, oldPlain))
             }
+            restore {
+                if (oldWords == null) {
+                    if (LyricsFileStore.managedLyricsExists(context, wordPath))
+                        check(LyricsFileStore.deleteManagedLyrics(context, wordPath))
+                } else check(LyricsFileStore.writeManagedLyrics(context, wordFileName, oldWords))
+            }
+            if (oldPath != null && oldOther != null) restore {
+                check(LyricsFileStore.writeManagedLyrics(context, oldPath.substringAfterLast('/'), oldOther))
+            }
+            restore { check(LyricsIndexStore.restoreRaw(context, index)) }
             if (manual) restore { write(selectionFile, previousSelection) }
             if (error.suppressed.isNotEmpty()) LyricsStorage.markContentChanged()
             throw error

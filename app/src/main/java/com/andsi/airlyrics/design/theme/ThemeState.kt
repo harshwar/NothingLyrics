@@ -1,7 +1,11 @@
 package com.andsi.airlyrics.design.theme
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.graphics.Color
+import android.os.Handler
+import android.os.Looper
 import android.view.animation.PathInterpolator
 import androidx.core.graphics.ColorUtils
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -136,21 +140,31 @@ object ThemeStateHolder {
     }
 
     fun transitionTo(next: ThemeState, durationMs: Long = 400L) {
+        if (!Looper.getMainLooper().isCurrentThread) {
+            Handler(Looper.getMainLooper()).post { transitionTo(next, durationMs) }
+            return
+        }
         val prev = _state.value
         if (durationMs <= 0L || prev.artworkHash == next.artworkHash || maxOkLabDelta(prev, next) < 0.02) {
             applyImmediate(next)
             return
         }
         activeAnimator?.cancel()
-        activeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = durationMs.coerceIn(0L, 1500L)
             interpolator = this@ThemeStateHolder.interpolator
             addUpdateListener { anim ->
                 val t = anim.animatedValue as Float
                 _state.value = interpolate(prev, next, t)
             }
-            start()
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (activeAnimator === animation) activeAnimator = null
+                }
+            })
         }
+        activeAnimator = animator
+        animator.start()
     }
 
     private fun maxOkLabDelta(a: ThemeState, b: ThemeState): Double {

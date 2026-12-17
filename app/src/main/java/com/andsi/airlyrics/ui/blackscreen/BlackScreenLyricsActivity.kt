@@ -56,6 +56,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -363,6 +364,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         controlsBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
             visibility = View.GONE
             alpha = 0f
             val pH = (14 * density).toInt()
@@ -505,6 +508,11 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         super.onResume()
         isPocketCovered = false
         contentGroup.visibility = View.VISIBLE
+        albumTintEnabled = VisualizerSettingsStore.load(this).colorMode == VisualizerColorMode.ALBUM
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().putBoolean(KEY_ALBUM_TINT, albumTintEnabled).apply()
+        refreshTintChip()
+        applyBlackScreenTheme(ThemeStateHolder.current())
         if (::visualizerView.isInitialized) {
             visualizerView.reloadSettings()
             visualizerView.setVisualizerActive(true)
@@ -520,6 +528,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                         visualizerView.setTrackSeed(VisualizerNoise.trackSeed(s.title, s.artist, s.album, s.durationMs))
                     }
                     visualizerView.setAlbumArt(state.albumArt)
+                    visualizerView.setPlaybackPlaying(state.isPlaying)
                 }
                 if (state.isLoadingLyrics && state.title.isNotBlank()) {
                     stopGapPulse()
@@ -761,6 +770,13 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         handler.removeCallbacks(hideFeedbackRunnable)
         sensorManager?.unregisterListener(this)
         handler.removeCallbacks(pixelShiftRunnable)
+        contentGroup.translationX = 0f
+        contentGroup.translationY = 0f
+    }
+
+    override fun onDestroy() {
+        activityScope.cancel()
+        super.onDestroy()
     }
 
     override fun onSensorChanged(event: SensorEvent) {

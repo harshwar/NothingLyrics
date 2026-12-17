@@ -134,17 +134,38 @@ internal class AudioReactiveEngine(private val context: Context) {
         }
 
         status = SourceStatus.LIVE
-        val targetTs = now - delayMs.coerceIn(0, 200)
+        val clampedDelay = delayMs.coerceIn(-200, 200)
+        val targetTs = now - clampedDelay.coerceAtLeast(0)
         synchronized(lock) {
-            var best = ring[(ringHead - 1 + ringSize) % ringSize]
-            var bestDiff = Long.MAX_VALUE
-            for (s in ring) {
-                if (s.timestampMs <= 0L) continue
-                val diff = kotlin.math.abs(s.timestampMs - targetTs)
-                if (diff < bestDiff) {
-                    bestDiff = diff
-                    best = s
+            val latest = ring[(ringHead - 1 + ringSize) % ringSize]
+            val prev = ring[(ringHead - 2 + ringSize) % ringSize]
+            var best = latest
+            if (clampedDelay > 0) {
+                var bestDiff = Long.MAX_VALUE
+                for (s in ring) {
+                    if (s.timestampMs <= 0L) continue
+                    val diff = kotlin.math.abs(s.timestampMs - targetTs)
+                    if (diff < bestDiff) {
+                        bestDiff = diff
+                        best = s
+                    }
                 }
+            } else if (clampedDelay < 0 && prev.timestampMs > 0L) {
+                // Negative delay: slight lead extrapolation bounded to [0, 1]
+                val leadFrac = (-clampedDelay / 200f) * 0.35f
+                for (i in 0 until 32) {
+                    val v = latest.spectrum[i] + (latest.spectrum[i] - prev.spectrum[i]) * leadFrac
+                    outputSpectrum[i] = v.coerceIn(0f, 1f)
+                }
+                return AudioFeatures(
+                    level = (latest.level + (latest.level - prev.level) * leadFrac).coerceIn(0f, 1f),
+                    bass = (latest.bass + (latest.bass - prev.bass) * leadFrac).coerceIn(0f, 1f),
+                    mid = (latest.mid + (latest.mid - prev.mid) * leadFrac).coerceIn(0f, 1f),
+                    treble = (latest.treble + (latest.treble - prev.treble) * leadFrac).coerceIn(0f, 1f),
+                    beat = latest.beat,
+                    beatStrength = latest.beatStrength,
+                    spectrum = outputSpectrum
+                )
             }
             System.arraycopy(best.spectrum, 0, outputSpectrum, 0, 32)
             return AudioFeatures(

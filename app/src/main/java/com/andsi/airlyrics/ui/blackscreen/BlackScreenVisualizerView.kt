@@ -93,6 +93,13 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
             }
             invalidate()
 
+            // Freeze after 10s pause-dim completes (C11) until playback resumes
+            if (!isPlaying && pausedAtMs > 0L && (now - pausedAtMs) >= 10_200L) {
+                running = false
+                audioEngine.stop()
+                return
+            }
+
             val intervalMs = (1000L / settings.fpsCap.coerceIn(10, 30)).coerceAtLeast(33L)
             loopHandler.postDelayed(this, intervalMs)
         }
@@ -111,7 +118,13 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
         flow.energy = settings.energy
         terrain.energy = settings.energy
         palette = VisualizerPalette.resolve(settings.colorMode, ThemeStateHolder.current())
+        if (running && settings.audioReactive && isPlaying) {
+            audioEngine.start()
+        } else if (!settings.audioReactive || !isPlaying) {
+            audioEngine.stop()
+        }
         configureActive()
+        updateLoopState()
         invalidate()
     }
 
@@ -164,6 +177,12 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
         if (isPlaying == playing) return
         isPlaying = playing
         pausedAtMs = if (playing) 0L else SystemClock.uptimeMillis()
+        if (playing) {
+            if (running && settings.audioReactive) audioEngine.start()
+            updateLoopState()
+        } else {
+            audioEngine.stop()
+        }
     }
 
     fun setVisualizerActive(isActive: Boolean) {

@@ -412,7 +412,7 @@ open class FloatingLyricsService : Service() {
         stopLyricsSync()
         renderer.clear()
         clearAutoHideVisibilityState()
-        syncHandler.removeCallbacks(mediaRestoreRunnable)
+        syncHandler.removeCallbacksAndMessages(null)
         stopSelectedMediaObservation()
         displayScopeMonitor?.close()
         displayScopeMonitor = null

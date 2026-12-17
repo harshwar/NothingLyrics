@@ -242,9 +242,13 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
     var globalDimFactor: Float = 1f
     val lyricRect = RectF()
     private var palette = VisualizerPalette.NOTHING
+    private var currentScale = 1f
 
     fun beginFrame(width: Int, height: Int, nextPalette: VisualizerPalette) {
         palette = nextPalette
+        currentScale = if (width > 0 && height > 0) {
+            kotlin.math.min(width / LOGICAL_W, height / LOGICAL_H).coerceAtLeast(1f)
+        } else 1f
         counts.fill(0)
         hotCounts.fill(0)
         bucketColorSumR.fill(0f)
@@ -292,9 +296,10 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
         alpha = (alpha * globalDimFactor).coerceIn(0f, 1f)
         if (alpha <= 0.015f) return
 
+        val logicalR = radiusPx / currentScale
         val sizeIdx = when {
-            radiusPx < 2.2f -> 0
-            radiusPx < 3.8f -> 1
+            logicalR < 1.3f -> 0
+            logicalR < 2.0f -> 1
             else -> 2
         }
 

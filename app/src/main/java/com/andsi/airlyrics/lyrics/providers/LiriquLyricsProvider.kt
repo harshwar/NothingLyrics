@@ -15,7 +15,9 @@ object LiriquLyricsProvider : LyricsProvider {
     override val supportsWordTiming: Boolean = true
 
     private const val BASE_URL = "https://api.liriqo-alfarrizi.my.id/v1"
-    private val clientId: String by lazy { UUID.randomUUID().toString() }
+    private val clientId: String by lazy {
+        UUID.nameUUIDFromBytes("nothinglyrics-liriqu-client".toByteArray()).toString()
+    }
 
     override fun fetch(request: LyricsLookupRequest): Result<LyricsProviderResult?> = runCatching {
         val params = mutableListOf(

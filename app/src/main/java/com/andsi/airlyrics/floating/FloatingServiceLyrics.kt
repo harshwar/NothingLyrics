@@ -106,7 +106,9 @@ internal fun FloatingLyricsService.clearLyricsState(message: () -> String) {
     activeLyricsLookupRequestKey = null
     lyricsLookupRunner.cancelActive()
     renderer.clear()
-    renderer.show(message)
+    val statusMsg = message()
+    renderer.show { statusMsg }
+    BlackScreenLyricsBus.update(currentLine = statusMsg, isPlaying = false)
     resetLyricsAvailability()
 }
 
@@ -172,7 +174,9 @@ internal fun FloatingLyricsService.applyLyricsResult(
     }
 
     renderer.clear()
-    renderer.show { lookupFailureText(result.exceptionOrNull(), media) }
+    val failureText = lookupFailureText(result.exceptionOrNull(), media)
+    renderer.show { failureText }
+    BlackScreenLyricsBus.update(currentLine = failureText, meta = media.displayText, isPlaying = playbackClock.isPlaying)
     markLyricsUnavailable(media.playbackLyricsKey())
 }
 
@@ -193,10 +197,7 @@ internal fun FloatingLyricsService.showTrackLoadingCard(media: CurrentMediaInfo)
         SpannableStringBuilder().apply {
             if (art != null && !art.isRecycled) {
                 val sizePx = (40 * density).toInt().coerceAtLeast(32)
-                val rounded = roundedArtBitmap(art, sizePx, 8f * density)
-                val drawable = BitmapDrawable(resources, rounded).apply {
-                    setBounds(0, 0, sizePx, sizePx)
-                }
+                val drawable = cachedTrackArtDrawable(resources, art, sizePx, 8f * density)
                 append(" ")
                 setSpan(ImageSpan(drawable, ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 append("  ")
@@ -217,6 +218,30 @@ internal fun FloatingLyricsService.showTrackLoadingCard(media: CurrentMediaInfo)
                 )
             }
         }
+    }
+}
+
+private var cachedArtSourceRef: java.lang.ref.WeakReference<Bitmap>? = null
+private var cachedArtSizePx: Int = 0
+private var cachedArtDrawable: BitmapDrawable? = null
+
+private fun cachedTrackArtDrawable(
+    resources: android.content.res.Resources,
+    source: Bitmap,
+    sizePx: Int,
+    radiusPx: Float
+): BitmapDrawable {
+    val existing = cachedArtDrawable
+    if (existing != null && cachedArtSizePx == sizePx && cachedArtSourceRef?.get() === source) {
+        return existing
+    }
+    val rounded = roundedArtBitmap(source, sizePx, radiusPx)
+    return BitmapDrawable(resources, rounded).apply {
+        setBounds(0, 0, sizePx, sizePx)
+    }.also {
+        cachedArtSourceRef = java.lang.ref.WeakReference(source)
+        cachedArtSizePx = sizePx
+        cachedArtDrawable = it
     }
 }
 

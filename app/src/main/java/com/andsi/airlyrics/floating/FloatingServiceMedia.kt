@@ -75,6 +75,7 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
     }
     currentMedia = media
     playbackClock.update(media.positionMs, media.isPlaying)
+    com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updatePlaying(media.isPlaying)
     updateColourEngineForMedia(media)
 
     syncHandler.removeCallbacks(mediaRestoreRunnable)
@@ -181,6 +182,8 @@ internal fun FloatingLyricsService.handleMediaSourceLost(sourcePackage: String) 
         isPlaying = false,
         positionMs = playbackClock.pause()
     )
+    com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updatePlaying(false)
+    com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updateArtwork(null)
     ColourEngineController.onMediaUpdated(
         context = this,
         trackKey = null,

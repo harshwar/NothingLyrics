@@ -256,7 +256,11 @@ internal fun decodeMediaArtwork(context: Context, uri: Uri, targetSize: Int): Bi
                 connectTimeout = 4000
                 readTimeout = 4000
             }
-            val bytes = conn.inputStream.use { it.readBytes() }
+            val bytes = try {
+                conn.inputStream.use { it.readBytes() }
+            } finally {
+                conn.disconnect()
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null

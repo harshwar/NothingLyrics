@@ -97,7 +97,16 @@ object AlbumColourEngine {
         val pToneLight = (40 - bonus / 2).coerceAtLeast(25)
 
         val appState = if (!config.appColoursEnabled || config.appDepth == AppColourDepth.OFF) {
-            base
+            val dark = config.isDark
+            val accent = oklch(if (dark) pToneDark else pToneLight, accentChroma, primaryHue)
+            val secAccent = oklch(if (dark) 80 else 40, accentChroma * 0.85f, secondaryHue)
+            val terAccent = oklch(if (dark) 80 else 40, accentChroma * 0.9f, tertiaryHue)
+            base.copy(
+                accent = accent,
+                accentText = ensureContrast(accent, base.bg, 4.5, base.text1),
+                secondaryAccent = secAccent,
+                tertiaryAccent = terAccent
+            )
         } else {
             buildAppTheme(base, config, primaryHue, secondaryHue, tertiaryHue, accentChroma, neutralChroma, pToneDark, pToneLight)
         }

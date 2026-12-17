@@ -1,16 +1,21 @@
 package com.andsi.airlyrics.ui.pages.floating.sections
 
 import android.content.Context
+import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.andsi.airlyrics.design.visualizer.VisualizerBackgroundMode
+import com.andsi.airlyrics.design.visualizer.VisualizerPattern
 import com.andsi.airlyrics.floating.InterludeStyle
 import com.andsi.airlyrics.floating.OverlayPreset
 import com.andsi.airlyrics.lyrics.romanization.IndicStyle
 import com.andsi.airlyrics.settings.store.RomanizationDisplayMode
 import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
+import com.andsi.airlyrics.settings.store.VisualizerSettingsStore
+import com.andsi.airlyrics.ui.blackscreen.VisualizerDebugActivity
 import com.andsi.airlyrics.ui.components.card
 import com.andsi.airlyrics.ui.components.label
 import com.andsi.airlyrics.ui.components.nothingChip
@@ -203,6 +208,58 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
         addView(HorizontalScrollView(host).apply {
             isHorizontalScrollBarEnabled = false
             addView(interludeRow)
+        })
+    })
+
+    root.addView(nothingSectionHeader(host, "BLACK-SCREEN & VISUALIZER"))
+    root.addView(card(host) {
+        val vizSettings = VisualizerSettingsStore.load(host)
+        val bgModes = listOf(
+            VisualizerBackgroundMode.PROCEDURAL,
+            VisualizerBackgroundMode.VINYL,
+            VisualizerBackgroundMode.OFF
+        )
+        addView(label(host, "BACKGROUND", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        addView(nothingSegmentedControl(
+            host = host,
+            options = bgModes.map { it.displayName.uppercase() },
+            selectedIndex = bgModes.indexOf(vizSettings.backgroundMode).coerceAtLeast(0)
+        ) { idx ->
+            VisualizerSettingsStore.update(host) { it.copy(backgroundMode = bgModes[idx]) }
+        })
+
+        addView(spacer(host, 12))
+        addView(label(host, "PATTERN", host.colorTextMuted).apply {
+            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
+        })
+        val patterns = VisualizerPattern.entries
+        var selectedPattern = vizSettings.pattern
+        val patRow = LinearLayout(host).apply { orientation = LinearLayout.HORIZONTAL }
+        val patChips = mutableMapOf<VisualizerPattern, TextView>()
+        patterns.forEachIndexed { index, pat ->
+            val chip = nothingChip(host, pat.displayName.uppercase(), pat == selectedPattern) {
+                selectedPattern = pat
+                patChips.forEach { (p, view) -> view.isSelected = (p == selectedPattern) }
+                host.appearance.refresh()
+                VisualizerSettingsStore.update(host) { it.copy(pattern = pat) }
+            }
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { if (index > 0) marginStart = host.dp(8) }
+            patChips[pat] = chip
+            patRow.addView(chip, lp)
+        }
+        addView(HorizontalScrollView(host).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(patRow)
+        })
+
+        addView(spacer(host, 12))
+        addView(nothingChip(host, "OPEN VISUALIZER DEBUGGER", false) {
+            host.startActivity(Intent(host, VisualizerDebugActivity::class.java))
         })
     })
 

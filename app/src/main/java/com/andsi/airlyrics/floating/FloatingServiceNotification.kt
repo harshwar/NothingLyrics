@@ -127,8 +127,8 @@ internal object FloatingServiceNotification {
         val state = BlackScreenLyricsBus.state.value
         val intent = BlackScreenLyricsActivity.createIntent(
             context = context,
-            currentLine = state.currentLine,
-            nextLine = state.nextLine,
+            currentLine = "",
+            nextLine = "",
             meta = state.meta
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return PendingIntent.getActivity(

@@ -12,6 +12,7 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -79,12 +80,11 @@ class VisualizerDebugActivity : Activity() {
         val sampleLyric = TextView(this).apply {
             text = "SAMPLE LYRIC DIMMING ZONE"
             textSize = 26f
-            setTextColor(0xFFE5E5E5.toInt())
-            typeface = android.graphics.Typeface.create(
-                NothingTypography.geistSans(this@VisualizerDebugActivity),
-                900,
-                false
-            )
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, 900, false)
+            paint.isFakeBoldText = true
+            letterSpacing = -0.02f
+            setShadowLayer(4f * density, 0f, 0f, Color.BLACK)
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setPadding((32 * density).toInt(), 0, (32 * density).toInt(), 0)
         }
@@ -189,9 +189,12 @@ class VisualizerDebugActivity : Activity() {
 
         val closeChip = makeChip("CLOSE", false) { finish() }
         topRow.addView(closeChip)
-        panel.addView(topRow)
+        panel.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(topRow)
+        })
 
-        // Row 2: Energy + Brightness + FPS sliders + Stats
+        // Row 2: Energy + Brightness + FPS + Audio Delay sliders + Stats
         val sliderRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -201,7 +204,7 @@ class VisualizerDebugActivity : Activity() {
         sliderRow.addView(SeekBar(this).apply {
             max = 80
             progress = ((settings.energy - 0.2f) * 100f).toInt().coerceIn(0, 80)
-            layoutParams = LinearLayout.LayoutParams((110 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams((100 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
             setOnSeekBarChangeListener(simpleSeek { p ->
                 settings = settings.copy(energy = 0.2f + p / 100f)
                 VisualizerSettingsStore.save(this@VisualizerDebugActivity, settings)
@@ -212,7 +215,7 @@ class VisualizerDebugActivity : Activity() {
         sliderRow.addView(SeekBar(this).apply {
             max = 50
             progress = ((settings.brightnessCap - 0.2f) * 100f).toInt().coerceIn(0, 50)
-            layoutParams = LinearLayout.LayoutParams((100 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams((90 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
             setOnSeekBarChangeListener(simpleSeek { p ->
                 settings = settings.copy(brightnessCap = 0.2f + p / 100f)
                 VisualizerSettingsStore.save(this@VisualizerDebugActivity, settings)
@@ -223,9 +226,20 @@ class VisualizerDebugActivity : Activity() {
         sliderRow.addView(SeekBar(this).apply {
             max = 20
             progress = (settings.fpsCap - 10).coerceIn(0, 20)
-            layoutParams = LinearLayout.LayoutParams((90 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams((80 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
             setOnSeekBarChangeListener(simpleSeek { p ->
                 settings = settings.copy(fpsCap = 10 + p)
+                VisualizerSettingsStore.save(this@VisualizerDebugActivity, settings)
+                vizView.reloadSettings(settings)
+            })
+        })
+        sliderRow.addView(makeLabel("DELAY"))
+        sliderRow.addView(SeekBar(this).apply {
+            max = 400
+            progress = (settings.audioDelayMs + 200).coerceIn(0, 400)
+            layoutParams = LinearLayout.LayoutParams((90 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnSeekBarChangeListener(simpleSeek { p ->
+                settings = settings.copy(audioDelayMs = p - 200)
                 VisualizerSettingsStore.save(this@VisualizerDebugActivity, settings)
                 vizView.reloadSettings(settings)
             })
@@ -234,7 +248,10 @@ class VisualizerDebugActivity : Activity() {
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { marginStart = (10 * density).toInt() })
-        panel.addView(sliderRow)
+        panel.addView(HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(sliderRow)
+        })
 
         val root = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
@@ -255,6 +272,19 @@ class VisualizerDebugActivity : Activity() {
             })
         }
         setContentView(root)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 401 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            settings = settings.copy(audioReactive = true)
+            VisualizerSettingsStore.save(this, settings)
+            if (::vizView.isInitialized) vizView.reloadSettings(settings)
+        }
     }
 
     override fun onResume() {

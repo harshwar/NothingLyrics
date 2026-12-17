@@ -558,9 +558,9 @@ internal class FloatingLyricsWindow(
             applyBackground(frame, effectivePanelMode)
         }
         if (backgroundPlacementChanged || previous?.backgroundBlurPercent != style.backgroundBlurPercent ||
-            previousLayout?.cornerRadiusDp != layout.cornerRadiusDp
+            previousLayout?.cornerRadiusDp != layout.cornerRadiusDp || verticalChanged
         ) {
-            applyBackgroundBlur(frame)
+            applyBackgroundBlur(frame, effectivePanelMode)
         }
         return sizeChanged || fontChanged || glowChanged || layoutChanged || verticalChanged
     }
@@ -601,11 +601,11 @@ internal class FloatingLyricsWindow(
         window?.setBackgroundDrawable(windowBackground ?: Color.TRANSPARENT.toDrawable())
     }
 
-    private fun applyBackgroundBlur(frame: OverlayContent) {
+    private fun applyBackgroundBlur(frame: OverlayContent, panelMode: Boolean = frame.style.backgroundEnabled) {
         val window = overlayDialog?.window ?: return
         if (Build.VERSION.SDK_INT >= 31) {
             val style = frame.style
-            val radius = if (style.backgroundEnabled) {
+            val radius = if (panelMode && !isVerticalStrip) {
                 (dp(32) * style.backgroundBlurPercent.coerceIn(0, 100) / 100f)
                     .roundToInt().coerceAtMost(150)
             } else 0

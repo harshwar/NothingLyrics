@@ -33,6 +33,7 @@ import com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.launch
 import com.andsi.airlyrics.lyrics.parser.LrcParser
 import com.andsi.airlyrics.core.model.LyricsContentDisplayMode
@@ -165,6 +166,7 @@ internal class FloatingLyricsRenderer(
     }
 
     fun clear() {
+        romanizationScope.coroutineContext.cancelChildren()
         wordAnimationTextCache.clear()
         (textViewProvider() as? FloatingLyricsTextView)?.updateSpicyPlayback(null, false)
         setLyricsAccess(null)
@@ -257,7 +259,7 @@ internal class FloatingLyricsRenderer(
         val interlude = interludeAtPosition(positionMs)
         if (interlude != null && positionMs >= interlude.countdownStartMs) {
             val next = interludeNeighborText(interlude.nextLine.index, interlude.wordOnly)
-            BlackScreenLyricsBus.update(INTERLUDE_DOTS, next, mediaMetaProvider())
+            BlackScreenLyricsBus.update(INTERLUDE_DOTS, next, mediaMetaProvider(), playbackClock.isPlaying)
             return
         }
         val idx = LrcParser.findCurrentIndex(currentPlainLines, positionMs)
@@ -266,7 +268,7 @@ internal class FloatingLyricsRenderer(
             if (raw.isNotBlank()) {
                 val current = applyRomanizationPlain(raw)
                 val next = currentPlainLines.getOrNull(idx + 1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
-                BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+                BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying)
             }
         } else if (isWordByWordActive()) {
             val wIdx = findCurrentWordByWordIndex(positionMs) ?: if (currentWordByWordLines.isNotEmpty()) 0 else null
@@ -275,7 +277,7 @@ internal class FloatingLyricsRenderer(
                 if (raw.isNotBlank()) {
                     val current = applyRomanizationPlain(raw)
                     val next = currentWordByWordLines.getOrNull(wIdx + 1)?.let { applyRomanizationPlain(wordByWordOriginalText(it)) }.orEmpty()
-                    BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+                    BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying)
                 }
             }
         } else if (currentPlainLines.isNotEmpty()) {
@@ -283,7 +285,7 @@ internal class FloatingLyricsRenderer(
             if (raw.isNotBlank()) {
                 val current = applyRomanizationPlain(raw)
                 val next = currentPlainLines.getOrNull(1)?.text?.trim()?.let(::applyRomanizationPlain).orEmpty()
-                BlackScreenLyricsBus.update(current, next, mediaMetaProvider())
+                BlackScreenLyricsBus.update(current, next, mediaMetaProvider(), playbackClock.isPlaying)
             }
         }
     }
@@ -962,7 +964,9 @@ internal class FloatingLyricsRenderer(
     }
 
     private fun Spanned.hasRecolorableStyles(): Boolean =
-        getSpans(0, length, Any::class.java).all { it is ForegroundColorSpan || (it is SpicyLyricsSpan && it.haloOnly) }
+        getSpans(0, length, Any::class.java).all {
+            it is ForegroundColorSpan || it is RelativeSizeSpan || (it is SpicyLyricsSpan && it.haloOnly)
+        }
 
     private fun sameWordAnimationSpan(a: SpicyLyricsSpan, b: SpicyLyricsSpan): Boolean =
         a.timing == b.timing && a.highlight == b.highlight &&
