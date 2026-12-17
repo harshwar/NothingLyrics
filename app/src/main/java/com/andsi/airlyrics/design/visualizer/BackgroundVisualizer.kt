@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import com.andsi.airlyrics.design.theme.NothingPalette
 import com.andsi.airlyrics.design.theme.ThemeState
+import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import kotlin.math.PI
 import kotlin.math.cbrt
 import kotlin.math.floor
@@ -78,6 +79,19 @@ data class VisualizerPalette(
                 isAlbum = true
             )
         }
+
+        fun lerp(from: VisualizerPalette, to: VisualizerPalette, t: Float): VisualizerPalette {
+            if (t <= 0f) return from
+            if (t >= 1f) return to
+            return VisualizerPalette(
+                a = ThemeStateHolder.lerpOkLab(from.a, to.a, t),
+                b = ThemeStateHolder.lerpOkLab(from.b, to.b, t),
+                c = ThemeStateHolder.lerpOkLab(from.c, to.c, t),
+                hot = ThemeStateHolder.lerpOkLab(from.hot, to.hot, t),
+                ink = ThemeStateHolder.lerpOkLab(from.ink, to.ink, t),
+                isAlbum = from.isAlbum || to.isAlbum
+            )
+        }
     }
 }
 
@@ -146,6 +160,7 @@ class SimulatedAudioSource {
 
 interface BackgroundVisualizer {
     fun configure(seed: Long, width: Int, height: Int, palette: VisualizerPalette)
+    fun setPalette(palette: VisualizerPalette)
     fun update(dtMs: Long, audio: AudioFeatures)
     fun draw(canvas: Canvas)
 }
@@ -213,24 +228,22 @@ internal class VisualizerNoise(seed: Long) {
 }
 
 /**
- * Zero-allocation batched dot renderer using 8 alpha buckets × 3 size buckets + hot accent buckets.
+ * Zero-allocation batched dot renderer using 5 color bands × 8 alpha buckets × 3 size buckets + hot accent buckets.
  */
-internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
+internal class DotBucketRenderer(maxDotsPerBucket: Int = 1024) {
     companion object {
+        const val COLOR_BANDS = 5
         const val ALPHA_BUCKETS = 8
         const val SIZE_BUCKETS = 3
         const val LOGICAL_W = 340f
         const val LOGICAL_H = 153f
     }
 
-    private val points = Array(ALPHA_BUCKETS * SIZE_BUCKETS) { FloatArray(maxDotsPerBucket * 2) }
-    private val counts = IntArray(ALPHA_BUCKETS * SIZE_BUCKETS)
+    private val points = Array(COLOR_BANDS * ALPHA_BUCKETS * SIZE_BUCKETS) { FloatArray(maxDotsPerBucket * 2) }
+    private val counts = IntArray(COLOR_BANDS * ALPHA_BUCKETS * SIZE_BUCKETS)
     private val hotPoints = Array(SIZE_BUCKETS) { FloatArray(maxDotsPerBucket * 2) }
     private val hotCounts = IntArray(SIZE_BUCKETS)
-    private val bucketColorSumR = FloatArray(ALPHA_BUCKETS * SIZE_BUCKETS)
-    private val bucketColorSumG = FloatArray(ALPHA_BUCKETS * SIZE_BUCKETS)
-    private val bucketColorSumB = FloatArray(ALPHA_BUCKETS * SIZE_BUCKETS)
-    private val bucketColorSamples = IntArray(ALPHA_BUCKETS * SIZE_BUCKETS)
+    private val bandColors = IntArray(COLOR_BANDS)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -246,15 +259,19 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
 
     fun beginFrame(width: Int, height: Int, nextPalette: VisualizerPalette) {
         palette = nextPalette
+        for (i in 0 until COLOR_BANDS) {
+            val t = i / (COLOR_BANDS - 1f)
+            bandColors[i] = if (t < 0.5f) {
+                okLabMix(palette.a, palette.b, t * 2f)
+            } else {
+                okLabMix(palette.b, palette.c, (t - 0.5f) * 2f)
+            }
+        }
         currentScale = if (width > 0 && height > 0) {
             kotlin.math.min(width / LOGICAL_W, height / LOGICAL_H).coerceAtLeast(1f)
         } else 1f
         counts.fill(0)
         hotCounts.fill(0)
-        bucketColorSumR.fill(0f)
-        bucketColorSumG.fill(0f)
-        bucketColorSumB.fill(0f)
-        bucketColorSamples.fill(0)
 
         // Responsive lyric rect: wider center band in landscape, taller center band in portrait
         if (width > 0 && height > 0) {
@@ -314,27 +331,19 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
             return
         }
 
+        val colorIdx = (v.coerceIn(0f, 1f) * (COLOR_BANDS - 1))
+            .roundToInt()
+            .coerceIn(0, COLOR_BANDS - 1)
         val alphaIdx = ((alpha / brightnessCap.coerceAtLeast(0.1f)) * (ALPHA_BUCKETS - 1))
             .roundToInt()
             .coerceIn(0, ALPHA_BUCKETS - 1)
-        val bucket = alphaIdx * SIZE_BUCKETS + sizeIdx
+        val bucket = (colorIdx * ALPHA_BUCKETS + alphaIdx) * SIZE_BUCKETS + sizeIdx
         val arr = points[bucket]
         val idx = counts[bucket]
         if (idx * 2 + 1 < arr.size) {
             arr[idx * 2] = px
             arr[idx * 2 + 1] = py
             counts[bucket] = idx + 1
-
-            val clampedV = v.coerceIn(0f, 1f)
-            val mixed = if (clampedV < 0.5f) {
-                okLabMix(palette.a, palette.b, clampedV * 2f)
-            } else {
-                okLabMix(palette.b, palette.c, (clampedV - 0.5f) * 2f)
-            }
-            bucketColorSumR[bucket] += Color.red(mixed).toFloat()
-            bucketColorSumG[bucket] += Color.green(mixed).toFloat()
-            bucketColorSumB[bucket] += Color.blue(mixed).toFloat()
-            bucketColorSamples[bucket]++
         }
     }
 
@@ -345,28 +354,30 @@ internal class DotBucketRenderer(maxDotsPerBucket: Int = 2048) {
             max(3.6f, 4.4f * baseScale)
         )
 
-        for (aIdx in 0 until ALPHA_BUCKETS) {
-            val alphaFrac = (aIdx + 1f) / ALPHA_BUCKETS.toFloat()
-            val alphaByte = (alphaFrac * brightnessCap * globalDimFactor * 255f).roundToInt().coerceIn(0, 255)
-            if (alphaByte <= 2) continue
+        for (cIdx in 0 until COLOR_BANDS) {
+            val baseColor = bandColors[cIdx]
+            val r = Color.red(baseColor)
+            val g = Color.green(baseColor)
+            val b = Color.blue(baseColor)
 
-            for (sIdx in 0 until SIZE_BUCKETS) {
-                val bucket = aIdx * SIZE_BUCKETS + sIdx
-                val count = counts[bucket]
-                if (count == 0) continue
-
-                val samples = bucketColorSamples[bucket].coerceAtLeast(1)
-                val r = (bucketColorSumR[bucket] / samples).roundToInt().coerceIn(0, 255)
-                val g = (bucketColorSumG[bucket] / samples).roundToInt().coerceIn(0, 255)
-                val b = (bucketColorSumB[bucket] / samples).roundToInt().coerceIn(0, 255)
+            for (aIdx in 0 until ALPHA_BUCKETS) {
+                val alphaFrac = (aIdx + 1f) / ALPHA_BUCKETS.toFloat()
+                val alphaByte = (alphaFrac * brightnessCap * globalDimFactor * 255f).roundToInt().coerceIn(0, 255)
+                if (alphaByte <= 2) continue
 
                 paint.color = Color.argb(alphaByte, r, g, b)
-                paint.strokeWidth = sizeWidths[sIdx]
-                canvas.drawPoints(points[bucket], 0, count * 2, paint)
+                for (sIdx in 0 until SIZE_BUCKETS) {
+                    val bucket = (cIdx * ALPHA_BUCKETS + aIdx) * SIZE_BUCKETS + sIdx
+                    val count = counts[bucket]
+                    if (count == 0) continue
+
+                    paint.strokeWidth = sizeWidths[sIdx]
+                    canvas.drawPoints(points[bucket], 0, count * 2, paint)
+                }
             }
         }
 
-        val hotAlpha = (0.75f * globalDimFactor * 255f).roundToInt().coerceIn(0, 255)
+        val hotAlpha = (0.78f * globalDimFactor * 255f).roundToInt().coerceIn(0, 255)
         if (hotAlpha > 2) {
             paint.color = Color.argb(
                 hotAlpha,

@@ -287,9 +287,9 @@ private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMedia
 private fun FloatingLyricsService.readMediaArtwork(packageName: String): Pair<Bitmap?, Uri?> {
     val manager = getSystemService(MediaSessionManager::class.java) ?: return null to null
     val component = ComponentName(this, MediaNotificationListenerService::class.java)
-    val controller = runCatching { manager.getActiveSessions(component) }
-        .getOrNull()
-        ?.firstOrNull { it.packageName == packageName }
+    val controllers = runCatching { manager.getActiveSessions(component) }.getOrNull().orEmpty()
+    val controller = CurrentMediaReader.selectedController(controllers, packageName)
+        ?: controllers.firstOrNull { it.packageName == packageName }
         ?: return null to null
     val metadata = controller.metadata ?: return null to null
     val bitmap = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)

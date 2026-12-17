@@ -42,7 +42,6 @@ internal object ColourEngineController {
         isDark: Boolean
     ) {
         val config = ColourEnginePreferences.load(context, isDark)
-        if (config.locked) return
 
         val artworkKey = when {
             bitmap != null -> bitmap.mediaArtworkRefreshKey()
@@ -55,7 +54,9 @@ internal object ColourEngineController {
             lastTrackKey = null
             lastArtworkKey = null
             lastBitmap = null
-            applyTheme(context, null, config)
+            if (!config.locked) {
+                applyTheme(context, null, config)
+            }
             return
         }
 
@@ -114,6 +115,7 @@ internal object ColourEngineController {
             lastBitmap = resolvedBitmap
             lastArtworkKey = resolvedKey
             com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updateArtwork(resolvedBitmap)
+            if (config.locked) return@launch
             val duration = ColourEnginePreferences.getTransitionDurationMs(context)
             val theme = withContext(Dispatchers.Default) {
                 AlbumColourEngine.computeTheme(resolvedBitmap, config)

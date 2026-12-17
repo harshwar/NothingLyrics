@@ -41,6 +41,10 @@ internal class FlowVisualizer(
         initParticles()
     }
 
+    override fun setPalette(palette: VisualizerPalette) {
+        this.palette = palette
+    }
+
     private fun initParticles() {
         for (i in 0 until particleCount) {
             respawnParticle(i, randomLife = true)
@@ -126,12 +130,16 @@ internal class FlowVisualizer(
             for (k in 0 until count) {
                 val idx = (oldest + k) % maxTrailLen
                 val f = (k + 1f) / count.toFloat()
+                val isHead = k == count - 1
+                val colorV = (nv * 0.55f + f * 0.45f).coerceIn(0f, 1f)
+                val isHot = isHead && palette.isAlbum && (bass > 0.48f || i % 7 == 0)
                 bucketRenderer.addDot(
                     hx[base + idx] * scaleX,
                     hy[base + idx] * scaleY,
                     (0.6f + f * 1.1f) * scale,
-                    nv,
-                    0.5f * f * lifeAlpha
+                    colorV,
+                    0.5f * f * lifeAlpha,
+                    hot = isHot
                 )
             }
         }

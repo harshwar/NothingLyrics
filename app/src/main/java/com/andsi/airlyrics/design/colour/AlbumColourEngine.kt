@@ -10,11 +10,14 @@ import com.andsi.airlyrics.design.theme.NothingPalette
 import com.andsi.airlyrics.design.theme.OverlayColourDepth
 import com.andsi.airlyrics.design.theme.ThemeState
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
+import com.andsi.airlyrics.design.visualizer.VisualizerPalette
 import java.security.MessageDigest
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cbrt
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -118,6 +121,100 @@ object AlbumColourEngine {
         }
 
         return finalState.copy(artworkHash = extraction.artworkHash)
+    }
+
+    /**
+     * Extracts a vibrant, AMOLED-optimized 4-role [VisualizerPalette] directly from album art.
+     * Avoids dark/muddy background colors by scoring clusters on chroma and mid-tone visibility,
+     * promoting colors in OKLCH within the sRGB gamut, and returning Nothing Red accents for B&W art.
+     */
+    fun computeVisualizerPalette(bitmap: Bitmap?): VisualizerPalette {
+        if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+            return VisualizerPalette.NOTHING
+        }
+        val extraction = extract(bitmap) ?: return VisualizerPalette.NOTHING
+        if (extraction.isMono || extraction.clusters.isEmpty()) {
+            return VisualizerPalette.NOTHING
+        }
+
+        val ranked = extraction.clusters.sortedByDescending { visualizerVibeScore(it) }
+        val primary = ranked.firstOrNull { it.chroma >= 0.04f } ?: ranked.first()
+
+        val secondaryCluster = ranked.firstOrNull {
+            it.chroma >= 0.045f && hueDiff(it.hueDeg, primary.hueDeg) >= 28f
+        }
+        val secondaryHue = secondaryCluster?.hueDeg ?: ((primary.hueDeg + 38f) % 360f)
+        val secondaryChroma = secondaryCluster?.chroma ?: primary.chroma
+
+        val tertiaryCluster = ranked.firstOrNull {
+            it.chroma >= 0.045f &&
+                hueDiff(it.hueDeg, primary.hueDeg) >= 28f &&
+                hueDiff(it.hueDeg, secondaryHue) >= 28f
+        }
+        val tertiaryHue = tertiaryCluster?.hueDeg ?: if (secondaryCluster == null) {
+            (primary.hueDeg + 150f) % 360f
+        } else {
+            (secondaryHue + 45f) % 360f
+        }
+        val tertiaryChroma = tertiaryCluster?.chroma ?: maxOf(primary.chroma, secondaryChroma)
+
+        val hotCluster = ranked.firstOrNull {
+            it.chroma >= 0.07f && hueDiff(it.hueDeg, primary.hueDeg) >= 75f
+        }
+        val hotHue = hotCluster?.hueDeg ?: ((primary.hueDeg + 165f) % 360f)
+
+        val a = oklchGamutSafe(0.58, maxOf(0.18f, primary.chroma * 1.35f).toDouble(), primary.hueDeg)
+        val b = oklchGamutSafe(0.70, maxOf(0.19f, secondaryChroma * 1.30f).toDouble(), secondaryHue)
+        val c = oklchGamutSafe(0.80, maxOf(0.17f, tertiaryChroma * 1.25f).toDouble(), tertiaryHue)
+        val hot = oklchGamutSafe(0.85, 0.22, hotHue)
+        val ink = oklchGamutSafe(0.92, 0.07, primary.hueDeg)
+
+        return VisualizerPalette(
+            a = a,
+            b = b,
+            c = c,
+            hot = hot,
+            ink = ink,
+            isAlbum = true
+        )
+    }
+
+    private fun visualizerVibeScore(cluster: ExtractedCluster): Float {
+        val chromaScore = (cluster.chroma / 0.18f).coerceIn(0f, 1f)
+        val popScore = sqrt(cluster.population).coerceIn(0f, 1f)
+        val visibilityScore = when {
+            cluster.lightness < 0.22f -> (cluster.lightness / 0.22f).coerceIn(0f, 1f) * 0.35f
+            cluster.lightness > 0.90f -> ((1f - cluster.lightness) / 0.10f).coerceIn(0f, 1f) * 0.40f
+            else -> 1f
+        }
+        return 0.50f * chromaScore + 0.30f * popScore + 0.20f * visibilityScore
+    }
+
+    private fun oklchGamutSafe(lightness: Double, targetChroma: Double, hueDeg: Float): Int {
+        val rad = Math.toRadians(hueDeg.toDouble())
+        val cosH = cos(rad)
+        val sinH = sin(rad)
+        var lo = 0.0
+        var hi = targetChroma.coerceIn(0.0, 0.35)
+        repeat(10) {
+            val mid = (lo + hi) * 0.5
+            if (isOkLabInSrgbGamut(lightness, mid * cosH, mid * sinH)) {
+                lo = mid
+            } else {
+                hi = mid
+            }
+        }
+        return ThemeStateHolder.okLabToRgb(lightness, lo * cosH, lo * sinH)
+    }
+
+    private fun isOkLabInSrgbGamut(L: Double, a: Double, b: Double): Boolean {
+        val l = (L + 0.3963377774 * a + 0.2158037573 * b).pow(3)
+        val m = (L - 0.1055613458 * a - 0.0638541728 * b).pow(3)
+        val s = (L - 0.0894841775 * a - 1.2914855480 * b).pow(3)
+        val r = +4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+        val g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+        val bl = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        return r in -0.002..1.002 && g in -0.002..1.002 && bl in -0.002..1.002
     }
 
     private fun buildAppTheme(

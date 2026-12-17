@@ -1,6 +1,7 @@
 package com.andsi.airlyrics.ui.blackscreen
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Handler
@@ -8,6 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
+import com.andsi.airlyrics.design.colour.AlbumColourEngine
 import com.andsi.airlyrics.design.theme.ThemeStateHolder
 import com.andsi.airlyrics.design.visualizer.AudioFeatures
 import com.andsi.airlyrics.design.visualizer.AudioReactiveEngine
@@ -19,10 +21,17 @@ import com.andsi.airlyrics.design.visualizer.SimulatedAudioSource
 import com.andsi.airlyrics.design.visualizer.SpinningVinylBackground
 import com.andsi.airlyrics.design.visualizer.TerrainVisualizer
 import com.andsi.airlyrics.design.visualizer.VisualizerBackgroundMode
+import com.andsi.airlyrics.design.visualizer.VisualizerColorMode
 import com.andsi.airlyrics.design.visualizer.VisualizerPalette
 import com.andsi.airlyrics.design.visualizer.VisualizerPattern
 import com.andsi.airlyrics.settings.store.VisualizerSettings
 import com.andsi.airlyrics.settings.store.VisualizerSettingsStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -57,6 +66,13 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     private var pendingSeed: Long? = null
     private var settings: VisualizerSettings = VisualizerSettingsStore.load(context)
     private var palette: VisualizerPalette = VisualizerPalette.NOTHING
+    private var startPalette: VisualizerPalette = VisualizerPalette.NOTHING
+    private var targetPalette: VisualizerPalette = VisualizerPalette.NOTHING
+    private var paletteFadeElapsedMs: Long = 0L
+    private val paletteFadeDurationMs: Long = 700L
+    private var currentAlbumArt: Bitmap? = null
+    private val paletteScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var paletteJob: Job? = null
 
     @Volatile
     var lastDrawTimeMs: Float = 0f
@@ -76,6 +92,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
 
             val dimFactor = computePauseDimFactor(now) * computeSeedCrossfadeFactor(dt)
             sharedBuckets.globalDimFactor = dimFactor
+            stepPaletteFade(dt)
 
             if (dimFactor > 0.02f) {
                 if (settings.backgroundMode == VisualizerBackgroundMode.VINYL) {
@@ -117,7 +134,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
         dotField.energy = settings.energy
         flow.energy = settings.energy
         terrain.energy = settings.energy
-        palette = VisualizerPalette.resolve(settings.colorMode, ThemeStateHolder.current())
+        resolveAndTransitionPalette(immediate = !running)
         if (running && settings.audioReactive && isPlaying) {
             audioEngine.start()
         } else if (!settings.audioReactive || !isPlaying) {
@@ -129,18 +146,70 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     }
 
     fun onThemeChanged(theme: com.andsi.airlyrics.design.theme.ThemeState) {
-        val next = VisualizerPalette.resolve(settings.colorMode, theme)
-        if (next != palette) {
-            palette = next
-            configureActive()
+        if (settings.colorMode == VisualizerColorMode.ALBUM && currentAlbumArt != null) {
+            return
         }
+        val next = VisualizerPalette.resolve(settings.colorMode, theme)
+        transitionPaletteTo(next, immediate = !running)
     }
 
-    fun setAlbumArt(bitmap: android.graphics.Bitmap?) {
+    fun setAlbumArt(bitmap: Bitmap?) {
         vinyl.setAlbumArt(bitmap)
+        currentAlbumArt = bitmap
+        if (settings.colorMode == VisualizerColorMode.ALBUM) {
+            resolveAndTransitionPalette(immediate = !running)
+        }
         if (settings.backgroundMode == VisualizerBackgroundMode.VINYL) {
             invalidate()
         }
+    }
+
+    private fun resolveAndTransitionPalette(immediate: Boolean) {
+        paletteJob?.cancel()
+        if (settings.colorMode == VisualizerColorMode.NOTHING) {
+            transitionPaletteTo(VisualizerPalette.NOTHING, immediate = immediate)
+            return
+        }
+        val art = currentAlbumArt?.takeUnless { it.isRecycled }
+        if (art == null) {
+            val fallback = VisualizerPalette.resolve(settings.colorMode, ThemeStateHolder.current())
+            transitionPaletteTo(fallback, immediate = immediate)
+            return
+        }
+        paletteJob = paletteScope.launch {
+            val extracted = withContext(Dispatchers.Default) {
+                AlbumColourEngine.computeVisualizerPalette(art)
+            }
+            if (currentAlbumArt === art && settings.colorMode == VisualizerColorMode.ALBUM) {
+                transitionPaletteTo(extracted, immediate = immediate)
+            }
+        }
+    }
+
+    private fun transitionPaletteTo(next: VisualizerPalette, immediate: Boolean) {
+        if (next == targetPalette && (immediate || palette == targetPalette)) return
+        if (immediate || width <= 0 || height <= 0) {
+            palette = next
+            startPalette = next
+            targetPalette = next
+            paletteFadeElapsedMs = paletteFadeDurationMs
+            activeVisualizer().setPalette(palette)
+            invalidate()
+            return
+        }
+        startPalette = palette
+        targetPalette = next
+        paletteFadeElapsedMs = 0L
+    }
+
+    private fun stepPaletteFade(dtMs: Long) {
+        if (palette == targetPalette) return
+        paletteFadeElapsedMs = (paletteFadeElapsedMs + dtMs).coerceAtMost(paletteFadeDurationMs)
+        val t = (paletteFadeElapsedMs / paletteFadeDurationMs.toFloat()).coerceIn(0f, 1f)
+        // Smoothstep easing for organic color melt
+        val eased = t * t * (3f - 2f * t)
+        palette = if (t >= 1f) targetPalette else VisualizerPalette.lerp(startPalette, targetPalette, eased)
+        activeVisualizer().setPalette(palette)
     }
 
     fun setTrackSeed(newSeed: Long) {
@@ -235,6 +304,7 @@ class BlackScreenVisualizerView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
+        paletteJob?.cancel()
         stopLoop()
         super.onDetachedFromWindow()
     }

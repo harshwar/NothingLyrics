@@ -32,6 +32,10 @@ internal class TerrainVisualizer(
         noise.reseed(seed)
     }
 
+    override fun setPalette(palette: VisualizerPalette) {
+        this.palette = palette
+    }
+
     override fun update(dtMs: Long, audio: AudioFeatures) {
         timeSec += dtMs.coerceIn(0L, 250L) / 1000f
         bass = audio.bass
@@ -77,7 +81,8 @@ internal class TerrainVisualizer(
                 val ly = y0 - h * edge * (14f + bass * 22f) + jitter
                 if (ly < minYPerCol[k]) {
                     minYPerCol[k] = ly
-                    bucketRenderer.addDot(lx * scaleX, ly * scaleY, radius, v, alpha)
+                    val isHot = palette.isAlbum && l >= lines - 3 && specBoost > 0.22f
+                    bucketRenderer.addDot(lx * scaleX, ly * scaleY, radius, v, alpha, hot = isHot)
                 }
             }
         }

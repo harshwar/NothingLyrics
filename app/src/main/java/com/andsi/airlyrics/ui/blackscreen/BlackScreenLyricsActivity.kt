@@ -741,9 +741,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private fun applyBlackScreenTheme(theme: ThemeState) {
         if (!::rootView.isInitialized || !::currentLineView.isInitialized) return
         if (albumTintEnabled) {
-            val tintedBg = ColorUtils.blendARGB(Color.BLACK, theme.accent, 0.16f)
             val tintedText = ColorUtils.blendARGB(Color.WHITE, theme.accentText, 0.25f)
-            rootView.setBackgroundColor(tintedBg)
+            rootView.setBackgroundColor(Color.BLACK)
             currentLineView.setTextColor(tintedText)
         } else {
             rootView.setBackgroundColor(Color.BLACK)

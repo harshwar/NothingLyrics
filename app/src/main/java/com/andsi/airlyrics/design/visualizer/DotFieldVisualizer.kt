@@ -32,6 +32,10 @@ internal class DotFieldVisualizer(
         noise.reseed(seed)
     }
 
+    override fun setPalette(palette: VisualizerPalette) {
+        this.palette = palette
+    }
+
     override fun update(dtMs: Long, audio: AudioFeatures) {
         val dt = dtMs.coerceIn(0L, 250L) / 1000f
         timeSec += dt
