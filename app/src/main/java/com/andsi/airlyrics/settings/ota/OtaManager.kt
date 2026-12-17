@@ -184,6 +184,8 @@ private fun httpGetText(url: String): String {
     val conn = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 10_000
         readTimeout = 15_000
+        useCaches = false
+        setRequestProperty("Cache-Control", "no-cache")
         instanceFollowRedirects = true
     }
     return try {
