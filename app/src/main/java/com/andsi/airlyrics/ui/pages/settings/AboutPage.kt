@@ -216,7 +216,11 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0
+private const val WHATS_NEW_SINCE_V2_TEXT = """v2.0.1
+• Fixed "Lyrics not found" when duration mismatches or after pressing Apply to current song.
+• Added Settings -> Logs page with Refresh, Copy, and Clear.
+
+v2.0
 • Smart Album-Art Visualizers: OKLab color extraction with continuous wave flow, AMOLED black preservation, and Nothing Red + white fallback on B&W covers.
 • Adaptive Motion: Lyric transitions, ••• interlude pulse, and visualizer speed adapt to lyric pace, live audio BPM, and energy drops/breakdowns.
 • Black Screen Mode Upgrades: Volume slider & silent hardware volume keys, pre-intro album art & track card, display-cutout safe padding, and pocket/pause battery saving.
