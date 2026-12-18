@@ -149,6 +149,9 @@ object FloatingLyricsFontStore {
 
     fun isAvailable(context: Context, id: String): Boolean = font(context, id)?.available == true
 
+    private fun isCustomFontEntry(entry: FloatingFont): Boolean =
+        entry.family == FloatingLyricsFontFamily.CUSTOM
+
     fun normalizeStyle(context: Context, style: FloatingLyricsStyle): FloatingLyricsStyle =
         synchronized(mutationLock) {
             val id = if (style.fontFamily == FloatingLyricsFontFamily.CUSTOM && style.customFontId == null) {
@@ -160,7 +163,7 @@ object FloatingLyricsFontStore {
                 fontFamily = FloatingLyricsFontFamily.SYSTEM_DEFAULT, customFontId = null
             ) else style.copy(
                 fontFamily = entry.family,
-                customFontId = entry.id.takeIf { entry.source == FloatingFontSource.IMPORTED }
+                customFontId = entry.id.takeIf { isCustomFontEntry(entry) }
             )
         }
 
@@ -178,14 +181,14 @@ object FloatingLyricsFontStore {
         }
         FloatingLyricsStyleStore.setStyle(context, previousStyle.copy(
             fontFamily = entry.family,
-            customFontId = entry.id.takeIf { entry.source == FloatingFontSource.IMPORTED }
+            customFontId = entry.id.takeIf { isCustomFontEntry(entry) }
         ))
         true
     }
 
     fun removeFont(context: Context, id: String): Boolean = synchronized(mutationLock) {
         val entry = font(context, id) ?: return@synchronized false
-        if (entry.source == FloatingFontSource.SYSTEM) return@synchronized false
+        if (entry.source == FloatingFontSource.SYSTEM || entry.id.startsWith("bundled_")) return@synchronized false
         val token = downloadKey(context, id)
         epochs[token] = (epochs[token] ?: 0L) + 1L
         if (!entry.available) return@synchronized false
@@ -307,7 +310,7 @@ object FloatingLyricsFontStore {
     }
 
     internal fun preferredCustomId(context: Context): String? {
-        val available = fonts(context).filter { it.source == FloatingFontSource.IMPORTED }
+        val available = fonts(context).filter { isCustomFontEntry(it) }
         val saved = context.getSharedPreferences("floating_lyrics_style", Context.MODE_PRIVATE)
             .getString("custom_font_id", null)
         return available.firstOrNull { it.id == saved }?.id

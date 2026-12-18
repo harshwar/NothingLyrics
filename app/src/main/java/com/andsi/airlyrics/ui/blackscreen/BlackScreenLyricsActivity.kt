@@ -90,6 +90,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private var volumeObserver: android.database.ContentObserver? = null
     private lateinit var tintToggleChip: TextView
     private lateinit var hudFeedbackPill: TextView
+    private lateinit var lockIndicatorView: TextView
+    private var isScreenLocked = false
     private val handler = Handler(Looper.getMainLooper())
     private var sensorManager: SensorManager? = null
     private var proximitySensor: Sensor? = null
@@ -478,10 +480,15 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
 
         val gestureDetector = GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (isScreenLocked) {
+                    showHudFeedback("LOCKED · HOLD 2S TO UNLOCK")
+                    return true
+                }
                 toggleControlsVisibility()
                 return true
             }
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (isScreenLocked) return true
                 val width = rootView.width.coerceAtLeast(1).toFloat()
                 when {
                     e.x < width * 0.33f -> handleMediaAction(MediaAction.PREVIOUS)
@@ -535,8 +542,33 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
             }
         }
 
+        lockIndicatorView = TextView(this).apply {
+            textSize = 12f
+            text = "🔓"
+            alpha = 0.12f
+            setTextColor(Color.WHITE)
+            setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+        }
+
+        val toggleLockRunnable = Runnable {
+            isScreenLocked = !isScreenLocked
+            swipeMode = 0
+            if (isScreenLocked) {
+                controlsBar.visibility = View.GONE
+                handler.removeCallbacks(hideControlsRunnable)
+                lockIndicatorView.text = "🔒"
+                lockIndicatorView.alpha = 0.24f
+            } else {
+                lockIndicatorView.text = "🔓"
+                lockIndicatorView.alpha = 0.12f
+            }
+            rootView.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            showHudFeedback(if (isScreenLocked) "SCREEN LOCKED" else "SCREEN UNLOCKED")
+        }
+
         rootView = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
+            keepScreenOn = true
             addView(visualizerView, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -552,6 +584,14 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             ).apply {
                 topMargin = (20 * density).toInt()
+            })
+            addView(lockIndicatorView, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END
+            ).apply {
+                topMargin = (14 * density).toInt()
+                marginEnd = (14 * density).toInt()
             })
             addView(controlsBar, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
@@ -570,9 +610,16 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                         val song = BlackScreenLyricsBus.state.value.song
                         swipeStartOffsetMs = if (song != null) LyricsOffsetStore.getOffsetMs(this@BlackScreenLyricsActivity, song) else 0L
                         swipeMode = 0
+                        handler.removeCallbacks(toggleLockRunnable)
+                        handler.postDelayed(toggleLockRunnable, 2000L)
                     }
                     MotionEvent.ACTION_MOVE -> {
+                        val dx = event.x - swipeStartX
                         val dy = swipeStartY - event.y
+                        if (kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > touchSlopPx) {
+                            handler.removeCallbacks(toggleLockRunnable)
+                        }
+                        if (isScreenLocked) return@setOnTouchListener true
                         if (swipeMode == 0 && kotlin.math.abs(dy) > touchSlopPx) {
                             swipeMode = if (swipeStartX < (view.width / 2f)) 1 else 2
                         }
@@ -600,7 +647,8 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (swipeMode == 1) {
+                        handler.removeCallbacks(toggleLockRunnable)
+                        if (!isScreenLocked && swipeMode == 1) {
                             saveBrightness(currentBrightness)
                         }
                         swipeMode = 0
@@ -1038,7 +1086,6 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         if (covered == isPocketCovered) return
         isPocketCovered = covered
         if (covered) {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (::visualizerView.isInitialized) visualizerView.setVisualizerActive(false)
         } else {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
