@@ -216,7 +216,12 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v2.1
+private const val WHATS_NEW_SINCE_V2_TEXT = """v2.1.1
+• Fixed bundled font selection (Geist Sans, Doto, Space Mono, Space Mono Bold) in Floating font picker.
+• Added Text Shake / Kick Bounce toggle and intensity slider (25% minimal default) in Black Screen settings.
+• Added 2-second tap-and-hold Black Screen lock/unlock with subtle corner state symbol and keep-screen-awake.
+
+v2.1
 • Added interactive seekbar & PREV / PLAY-PAUSE / NEXT transport controls on the Media screen.
 • Separated Black Screen & Visualizer settings into its own 4th bottom tab (Media, Floating, Black Screen, Settings).
 • Added top Search bar & collapsible dropdown categories across Floating, Black Screen, and Settings; enlarged buttons and chips.
