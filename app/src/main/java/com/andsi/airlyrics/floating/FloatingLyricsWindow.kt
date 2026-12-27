@@ -538,7 +538,13 @@ internal class FloatingLyricsWindow(
             FloatingLyricsFontStore.applyTypeface(view, style.fontFamily, style.fontWeight, style.customFontId)
         }
         val theme = ThemeStateHolder.current()
-        val activeTextColor = if (style.textColor != 0) style.textColor else theme.overlayActiveLyric
+        val useAlbumPalette = com.andsi.airlyrics.ui.theme.ColourEnginePreferences
+            .load(windowContext, theme.isDark).overlayColoursEnabled && theme.artworkHash.isNotEmpty()
+        val activeTextColor = when {
+            useAlbumPalette -> theme.overlayActiveLyric
+            style.textColor != 0 -> style.textColor
+            else -> theme.overlayActiveLyric
+        }
         if (force || previous?.textColor != style.textColor || view.currentTextColor != activeTextColor) {
             view.setTextColor(activeTextColor)
         }
@@ -546,11 +552,7 @@ internal class FloatingLyricsWindow(
             view.gravity = style.gravity
             view.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
         }
-        val effectivePanelMode = if (layoutPrefs.contains("panel_mode")) {
-            layoutPrefs.getBoolean("panel_mode", style.backgroundEnabled)
-        } else {
-            style.backgroundEnabled
-        }
+        val effectivePanelMode = style.backgroundEnabled
         val textAlpha = Color.alpha(activeTextColor)
         if (style.shadowRadius > 0f && Color.alpha(style.shadowColor) > 0) {
             val haloRadius = style.shadowRadius * windowContext.resources.displayMetrics.density
@@ -612,7 +614,13 @@ internal class FloatingLyricsWindow(
             GradientDrawable().apply {
                 val radiusDp = if (frame.layout.cornerRadiusDp > 0) frame.layout.cornerRadiusDp else 20
                 cornerRadius = dp(radiusDp).toFloat()
-                val baseBg = if (style.backgroundColor != 0) style.backgroundColor else theme.overlayPanelBg
+                val useAlbumPalette = com.andsi.airlyrics.ui.theme.ColourEnginePreferences
+                    .load(windowContext, theme.isDark).overlayColoursEnabled && theme.artworkHash.isNotEmpty()
+                val baseBg = when {
+                    useAlbumPalette -> theme.overlayPanelBg
+                    style.backgroundColor != 0 -> style.backgroundColor
+                    else -> theme.overlayPanelBg
+                }
                 val panelColor = when (style.backgroundAlpha.coerceIn(0, 255)) {
                     0 -> Color.TRANSPARENT
                     255 -> AirColorUtils.opaqueRgb(baseBg)
@@ -620,7 +628,8 @@ internal class FloatingLyricsWindow(
                 }
                 setColor(panelColor)
                 if (style.backgroundAlpha > 0) {
-                    setStroke((1f * density).roundToInt().coerceAtLeast(1), theme.overlayPanelOutline)
+                    val strokeColor = if (useAlbumPalette) theme.overlayPanelOutline else AirColorUtils.withAlpha(theme.overlayPanelOutline, style.backgroundAlpha)
+                    setStroke((1f * density).roundToInt().coerceAtLeast(1), strokeColor)
                 } else {
                     setStroke(0, Color.TRANSPARENT)
                 }

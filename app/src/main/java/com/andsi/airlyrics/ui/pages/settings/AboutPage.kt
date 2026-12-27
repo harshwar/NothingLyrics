@@ -216,7 +216,13 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v2.1.1
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.0
+• Added Word Synchronization Editor (tap-to-sync words, auto-loop, local 0.5x-1.0x speed, Spotify/MediaSession sync, undo/redo, fine-tune adjuster, global offset, Enhanced LRC export/import, live word highlighting).
+• Added Album Artwork Animation System in Black Screen mode (1.3s adaptive particle reconstruction/disintegration, monochrome-to-colour, organic diffusion, RGB separation, light-sweep reveal, persistent colour waves).
+• Fixed Floating overlay album colour adaptation, 0%-100% opacity parity, live Media seekbar ticker, and track/artwork consistency.
+• Added non-blocking Nothing-style startup intro animation and centralized AppSettingsRegistry.
+
+v2.1.1
 • Fixed bundled font selection (Geist Sans, Doto, Space Mono, Space Mono Bold) in Floating font picker.
 • Added Text Shake / Kick Bounce toggle and intensity slider (25% minimal default) in Black Screen settings.
 • Added 2-second tap-and-hold Black Screen lock/unlock with subtle corner state symbol and keep-screen-awake.

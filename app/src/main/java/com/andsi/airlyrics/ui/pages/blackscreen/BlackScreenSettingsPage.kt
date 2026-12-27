@@ -227,6 +227,95 @@ internal fun createBlackScreenSettingsPage(activity: MainUiHost): View = with(ac
     container.addView(motionCard)
     container.addView(spacer(activity, 10))
 
+    // 3.5 Album Artwork Animation (#9-22, #49)
+    var animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.load(activity)
+    val (animCard, animFilter) = nothingDropdownCard(
+        host = activity,
+        title = "Album Artwork Animation",
+        summary = "${animCfg.style.displayName} · ${animCfg.totalDurationMs}ms",
+        defaultExpanded = false,
+        keywords = "album artwork animation particle monochrome diffusion rgb glitch light sweep wave"
+    ) {
+        addView(label(activity, "ANIMATION STYLE", colorTextMuted))
+        val styles = com.andsi.airlyrics.features.settings.AlbumAnimationStyle.entries
+        val styleRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val styleChips = mutableListOf<Pair<com.andsi.airlyrics.features.settings.AlbumAnimationStyle, android.widget.TextView>>()
+        styles.forEachIndexed { idx, st ->
+            val chip = nothingChip(activity, st.displayName.uppercase(), st == animCfg.style) {
+                animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) {
+                    it.copy(style = st)
+                }
+                styleChips.forEach { (s, v) -> v.isSelected = (s == st) }
+                appearance.refresh()
+            }
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { if (idx > 0) marginStart = dp(8) }
+            styleChips += st to chip
+            styleRow.addView(chip, lp)
+        }
+        addView(HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(styleRow)
+        })
+
+        fun addAnimSlider(title: String, frac: Float, format: (Float) -> String, onChange: (Float) -> Unit) {
+            val lbl = label(activity, format(frac), colorTextStrong)
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, dp(6), 0, dp(2))
+                addView(label(activity, title, colorTextMuted), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(lbl)
+            })
+            addView(DottedSliderView(activity).apply {
+                value = frac.coerceIn(0f, 1f)
+                onValueChanged = { f ->
+                    lbl.text = format(f)
+                    onChange(f)
+                }
+            })
+        }
+
+        addAnimSlider("ANIMATION DURATION", ((animCfg.totalDurationMs - 400f) / 2600f), { f -> "${(400 + (f * 2600f).roundToInt())} ms" }) { f ->
+            animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) {
+                it.copy(totalDurationMs = (400L + (f * 2600f).toLong()).coerceIn(400L, 3000L))
+            }
+        }
+        addAnimSlider("PARTICLE COUNT", ((animCfg.particleCount - 64f) / 512f), { f -> "${(64 + (f * 512f).roundToInt())}" }) { f ->
+            animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) {
+                it.copy(particleCount = (64 + (f * 512f).roundToInt()).coerceIn(64, 576))
+            }
+        }
+        addAnimSlider("PARTICLE SIZE", ((animCfg.particleSizeDp - 1.5f) / 6.5f), { f -> String.format("%.1f dp", 1.5f + f * 6.5f) }) { f ->
+            animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) {
+                it.copy(particleSizeDp = (1.5f + f * 6.5f).coerceIn(1.5f, 8f))
+            }
+        }
+        addAnimSlider("COLOUR WAVE OPACITY", (animCfg.colorWaveOpacity / 0.6f), { f -> "${(f * 60f).roundToInt()}%" }) { f ->
+            animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) {
+                it.copy(colorWaveOpacity = (f * 0.6f).coerceIn(0f, 0.6f))
+            }
+        }
+        addView(settingSwitch(activity, "Adaptive Speed & Auto-Skip for Lyrics", animCfg.adaptiveSpeedEnabled) { checked ->
+            animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) {
+                it.copy(adaptiveSpeedEnabled = checked, autoSkipForLyrics = checked)
+            }
+        })
+        addView(settingSwitch(activity, "RGB Chromatic Separation", animCfg.rgbSeparationEnabled) { checked ->
+            animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) { it.copy(rgbSeparationEnabled = checked) }
+        })
+        addView(settingSwitch(activity, "Light-Sweep Reveal", animCfg.lightSweepEnabled) { checked ->
+            animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) { it.copy(lightSweepEnabled = checked) }
+        })
+        addView(settingSwitch(activity, "Persistent Colour Waves", animCfg.colorWavesEnabled) { checked ->
+            animCfg = com.andsi.airlyrics.features.settings.AlbumAnimationSettingsStore.update(activity) { it.copy(colorWavesEnabled = checked) }
+        })
+    }
+    filters += animFilter
+    container.addView(animCard)
+    container.addView(spacer(activity, 10))
+
     // 4. Diagnostics
     val (diagCard, diagFilter) = nothingDropdownCard(
         host = activity,

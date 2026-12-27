@@ -85,15 +85,18 @@ open class FloatingLyricsService : Service() {
         wordByWordLyricsEnabledProvider = { LyricsSettingsStore.isWordByWordLyricsEnabled(this) },
         wordByWordHighlightColorProvider = {
             val currentStyle = renderedStyle ?: FloatingLyricsStyleStore.getStyle(this)
-            val baseHighlight = if (currentStyle.wordByWordHighlightColor != 0) {
-                currentStyle.wordByWordHighlightColor
-            } else {
-                ThemeStateHolder.current().overlaySungWords
+            val theme = ThemeStateHolder.current()
+            val useAlbumPalette = com.andsi.airlyrics.ui.theme.ColourEnginePreferences
+                .load(this, theme.isDark).overlayColoursEnabled && theme.artworkHash.isNotEmpty()
+            val baseHighlight = when {
+                useAlbumPalette -> theme.overlaySungWords
+                currentStyle.wordByWordHighlightColor != 0 -> currentStyle.wordByWordHighlightColor
+                else -> theme.overlaySungWords
             }
-            val textColor = if (currentStyle.textColor != 0) {
-                currentStyle.textColor
-            } else {
-                ThemeStateHolder.current().overlayActiveLyric
+            val textColor = when {
+                useAlbumPalette -> theme.overlayActiveLyric
+                currentStyle.textColor != 0 -> currentStyle.textColor
+                else -> theme.overlayActiveLyric
             }
             AirColorUtils.multiplyAlpha(baseHighlight, Color.alpha(textColor))
         },

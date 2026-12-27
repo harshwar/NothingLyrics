@@ -163,10 +163,20 @@ internal fun FloatingLyricsService.applyLyricsResult(
 
     if (lineLrc != null) {
         renderer.setLyricsOffset(LyricsOffsetStore.getOffsetMs(this, media.toSongIdentity()))
+        val resolvedWordLines = if (lyricsResult.wordByWordLines.isNotEmpty()) {
+            lyricsResult.wordByWordLines
+        } else if (com.andsi.airlyrics.features.settings.WordSyncSettingsStore.load(this).highlightEnabled) {
+            val wsKey = com.andsi.airlyrics.features.word_sync.WordSyncRepository.normalizeTrackKey(media.title, media.artist)
+            com.andsi.airlyrics.features.word_sync.WordSyncRepository.loadSaved(this, wsKey)
+                ?.let { com.andsi.airlyrics.features.word_sync.WordSyncRepository.toWordByWordLines(it) }
+                .orEmpty()
+        } else {
+            emptyList()
+        }
         val availability = renderer.parseAndShow(
             lineLrc = lineLrc,
             translatedLrc = lyricsResult.translatedLrc,
-            wordByWordLines = lyricsResult.wordByWordLines,
+            wordByWordLines = resolvedWordLines,
             emptyText = { getString(R.string.ui_parsed_lyrics_are_empty) + "\n" + media.displayText }
         )
         if (availability == ParsedLyricsAvailability.AVAILABLE) {

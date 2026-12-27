@@ -78,7 +78,7 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
     private lateinit var nextLineView: TextView
     private lateinit var metaView: TextView
     private lateinit var trackCardView: LinearLayout
-    private lateinit var trackArtView: ImageView
+    private lateinit var trackArtView: com.andsi.airlyrics.features.album_animation.AlbumArtworkAnimationView
     private lateinit var trackTitleView: TextView
     private lateinit var trackArtistView: TextView
     private lateinit var controlsBar: LinearLayout
@@ -214,26 +214,14 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
         
         val artSizePx = (112 * density).toInt()
 
-        trackArtView = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
+        trackArtView = com.andsi.airlyrics.features.album_animation.AlbumArtworkAnimationView(this).apply {
             layoutParams = LinearLayout.LayoutParams(
                 artSizePx,
                 artSizePx
             ).apply {
                 bottomMargin = (14 * density).toInt()
             }
-            clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(
-                        0,
-                        0,
-                        view.width,
-                        view.height,
-                        22f * density
-                    )
-                }
-            }
+            setCornerRadiusDp(22f)
         }
 
         trackTitleView = TextView(this).apply {
@@ -739,9 +727,12 @@ class BlackScreenLyricsActivity : Activity(), SensorEventListener {
                     trackArtistView.text = state.artist
                     trackArtistView.visibility = if (state.artist.isNotBlank()) View.VISIBLE else View.GONE
                     if (state.albumArt != null && !state.albumArt.isRecycled) {
-                        trackArtView.setImageBitmap(state.albumArt)
+                        val theme = ThemeStateHolder.current()
+                        trackArtView.setWavePalette(intArrayOf(theme.accent, theme.secondaryAccent, theme.tertiaryAccent))
+                        trackArtView.setArtwork(state.albumArt)
                         trackArtView.visibility = View.VISIBLE
                     } else {
+                        trackArtView.setArtwork(null)
                         trackArtView.visibility = View.GONE
                     }
                 } else {

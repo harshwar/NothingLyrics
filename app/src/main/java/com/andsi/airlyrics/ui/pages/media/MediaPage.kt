@@ -56,31 +56,40 @@ internal class CurrentMediaBinding(
     private val elapsedView: TextView,
     private val durationView: TextView,
     private val playPauseBtn: TextView,
-    private val isSeeking: () -> Boolean
+    private val isSeeking: () -> Boolean,
+    private val onControllerChanged: (android.media.session.MediaController) -> Unit,
+    private val onTickerStateChanged: (Boolean) -> Unit
 ) {
     fun update(state: MediaPageState) = with(host) {
         val controller = state.selectedController ?: return@with
+        onControllerChanged(controller)
         title.show(state.selectedTitle.orEmpty().ifBlank { getString(R.string.ui_unknown_song) })
         val artistText = state.selectedArtist ?: getString(R.string.ui_unknown_artist)
         val appName = getAppName(controller.packageName)
         artist.show("$artistText · $appName", delayMs = 45L, stableSuffix = " · $appName")
         val trackKey = "${controller.packageName}\u0000${state.selectedTitle}\u0000${state.selectedArtist}"
         artwork.show(state.selectedArtworkBitmap, state.selectedArtworkUri, trackKey)
-        ColourEngineController.onMediaUpdated(
+        val durMs = controller.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+        com.andsi.airlyrics.features.media_sync.NowPlayingRepository.update(
             context = this,
-            trackKey = trackKey,
+            packageName = controller.packageName,
+            title = state.selectedTitle,
+            artist = state.selectedArtist,
+            album = controller.metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM),
+            durationMs = durMs,
             bitmap = state.selectedArtworkBitmap,
-            uri = state.selectedArtworkUri,
-            isDark = isDarkTheme()
+            uri = state.selectedArtworkUri
         )
         val isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
         playPauseBtn.text = if (isPlaying) "PAUSE" else "PLAY"
+        onTickerStateChanged(isPlaying)
         if (!isSeeking()) {
             updatePlaybackProgress(controller, seekBar, elapsedView, durationView)
         }
     }
 
     fun finish() {
+        onTickerStateChanged(false)
         title.finish()
         artist.finish()
         artwork.finish()
@@ -92,14 +101,27 @@ private fun formatMediaTime(ms: Long): String {
     return "%02d:%02d".format(java.util.Locale.ROOT, totalSec / 60L, totalSec % 60L)
 }
 
+private fun estimatePlaybackPositionMs(playbackState: PlaybackState?): Long {
+    playbackState ?: return 0L
+    val basePos = playbackState.position.coerceAtLeast(0L)
+    if (playbackState.state != PlaybackState.STATE_PLAYING) return basePos
+    val lastUpdate = playbackState.lastPositionUpdateTime
+    if (lastUpdate <= 0L) return basePos
+    val elapsed = (android.os.SystemClock.elapsedRealtime() - lastUpdate).coerceAtLeast(0L)
+    val speed = playbackState.playbackSpeed.takeIf { it > 0f } ?: 1f
+    return (basePos + (elapsed * speed).toLong()).coerceAtLeast(0L)
+}
+
 private fun updatePlaybackProgress(
     controller: android.media.session.MediaController,
     seekBar: DottedSliderView,
     elapsedView: TextView,
     durationView: TextView
 ) {
-    val posMs = controller.playbackState?.position?.coerceAtLeast(0L) ?: 0L
     val durMs = controller.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+    val posMs = estimatePlaybackPositionMs(controller.playbackState).let {
+        if (durMs > 0L) it.coerceAtMost(durMs) else it
+    }
     seekBar.isEnabled = durMs > 0L
     seekBar.value = if (durMs > 0L) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
     elapsedView.text = formatMediaTime(posMs)
@@ -176,49 +198,88 @@ internal fun createMediaPage(
                 addView(elapsedView, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 addView(durationView)
             })
+            var activeController: android.media.session.MediaController = selectedController
             var userSeeking = false
-            val seekBar = DottedSliderView(activity).apply {
+            lateinit var seekBar: DottedSliderView
+            val progressHandler = android.os.Handler(android.os.Looper.getMainLooper())
+            var progressTicking = false
+            val progressTickRunnable = object : Runnable {
+                override fun run() {
+                    if (!progressTicking || !seekBar.isAttachedToWindow) return
+                    if (!userSeeking) {
+                        updatePlaybackProgress(activeController, seekBar, elapsedView, durationView)
+                    }
+                    if (activeController.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                        progressHandler.postDelayed(this, 250L)
+                    } else {
+                        progressTicking = false
+                    }
+                }
+            }
+            fun syncProgressTicker(playing: Boolean) {
+                if (playing && seekBar.isAttachedToWindow) {
+                    if (!progressTicking) {
+                        progressTicking = true
+                        progressHandler.removeCallbacks(progressTickRunnable)
+                        progressHandler.postDelayed(progressTickRunnable, 250L)
+                    }
+                } else {
+                    progressTicking = false
+                    progressHandler.removeCallbacks(progressTickRunnable)
+                }
+            }
+            seekBar = DottedSliderView(activity).apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     dp(36)
                 )
                 bindAppearance(this) { it.invalidate() }
+                addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                    override fun onViewAttachedToWindow(v: View) {
+                        val playingNow = activeController.playbackState?.state == PlaybackState.STATE_PLAYING
+                        syncProgressTicker(playingNow)
+                    }
+                    override fun onViewDetachedFromWindow(v: View) {
+                        syncProgressTicker(false)
+                    }
+                })
                 onDragStart = { userSeeking = true }
                 onValueChanged = { frac ->
                     if (userSeeking) {
-                        val durMs = selectedController.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+                        val durMs = activeController.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
                         if (durMs > 0L) elapsedView.text = formatMediaTime((frac * durMs).toLong())
                     }
                 }
                 onDragEnd = {
-                    val durMs = selectedController.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
+                    val durMs = activeController.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0L) ?: 0L
                     if (durMs > 0L) {
-                        runCatching { selectedController.transportControls.seekTo((value * durMs).toLong()) }
+                        runCatching { activeController.transportControls.seekTo((value * durMs).toLong()) }
                     }
                     userSeeking = false
                 }
                 onDragCancel = { userSeeking = false }
             }
-            updatePlaybackProgress(selectedController, seekBar, elapsedView, durationView)
+            updatePlaybackProgress(activeController, seekBar, elapsedView, durationView)
             addView(seekBar)
 
             val prevBtn = secondaryActionButton(activity, "PREV") {
                 com.andsi.airlyrics.core.logging.AppLogStore.log("Media", "Previous pressed")
-                runCatching { selectedController.transportControls.skipToPrevious() }
+                runCatching { activeController.transportControls.skipToPrevious() }
             }
             lateinit var playPauseBtn: TextView
             playPauseBtn = secondaryActionButton(activity, if (isPlaying) "PAUSE" else "PLAY") {
-                val playingNow = selectedController.playbackState?.state == PlaybackState.STATE_PLAYING
+                val playingNow = activeController.playbackState?.state == PlaybackState.STATE_PLAYING
                 com.andsi.airlyrics.core.logging.AppLogStore.log("Media", if (playingNow) "Pause pressed" else "Play pressed")
                 runCatching {
-                    if (playingNow) selectedController.transportControls.pause()
-                    else selectedController.transportControls.play()
+                    if (playingNow) activeController.transportControls.pause()
+                    else activeController.transportControls.play()
                 }
                 playPauseBtn.text = if (playingNow) "PLAY" else "PAUSE"
+                syncProgressTicker(!playingNow)
             }
             val nextBtn = secondaryActionButton(activity, "NEXT") {
                 com.andsi.airlyrics.core.logging.AppLogStore.log("Media", "Next pressed")
-                runCatching { selectedController.transportControls.skipToNext() }
+                runCatching { activeController.transportControls.skipToNext() }
             }
             addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -242,7 +303,10 @@ internal fun createMediaPage(
             )
             currentMedia = CurrentMediaBinding(
                 activity, titleView, artistView, artworkView,
-                seekBar, elapsedView, durationView, playPauseBtn, { userSeeking }
+                seekBar, elapsedView, durationView, playPauseBtn,
+                isSeeking = { userSeeking },
+                onControllerChanged = { activeController = it },
+                onTickerStateChanged = { syncProgressTicker(it) }
             )
         } else {
             ColourEngineController.onMediaUpdated(
@@ -313,6 +377,19 @@ internal fun createMediaPage(
             meta = meta
         )
         activity.startActivity(intent)
+    })
+    container.addView(secondaryActionButton(activity, "WORD SYNC EDITOR") {
+        val currentTitle = pageState.selectedTitle.orEmpty()
+        val currentArtist = pageState.selectedArtist.orEmpty()
+        val durMs = pageState.selectedController?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        activity.startActivity(
+            com.andsi.airlyrics.features.word_sync.WordSyncEditorActivity.createIntent(
+                context = activity.activity,
+                title = currentTitle,
+                artist = currentArtist,
+                durationMs = durMs
+            )
+        )
     })
     val page = ResponsivePage(activity, container, "scroll.MEDIA.root")
     onBound?.invoke(MediaPageBinding(page, controllers.mapTo(mutableSetOf()) { it.packageName }, currentMedia, players))

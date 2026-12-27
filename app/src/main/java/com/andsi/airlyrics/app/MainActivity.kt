@@ -5,6 +5,8 @@ import android.content.res.Configuration
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import com.andsi.airlyrics.app.viewmodel.MainViewModel
+import com.andsi.airlyrics.features.settings.AppSettingsRegistry
+import com.andsi.airlyrics.features.startup.StartupIntroOverlay
 
 class MainActivity : AppCompatActivity() {
     internal val mainViewModel: MainViewModel by viewModels {
@@ -15,8 +17,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppSettingsRegistry.init(applicationContext)
         graph = MainGraph(this, mainViewModel)
         graph.onCreate()
+        if (savedInstanceState == null) {
+            StartupIntroOverlay.attachIfEnabled(this)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

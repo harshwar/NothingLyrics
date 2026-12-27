@@ -80,15 +80,68 @@ internal fun createSettingsHomePage(activity: MainUiHost, animateChildren: Boole
 
     val (appearanceDropdown, appearanceFilter) = nothingDropdownCard(
         host = activity,
-        title = "App Appearance & Accent",
-        summary = "Theme mode, accent colors, monochrome style",
+        title = "App Appearance, Accent & Startup",
+        summary = "Theme mode, accent colors, startup intro animation",
         defaultExpanded = false,
-        keywords = "appearance theme accent color dark light nothing red"
+        keywords = "appearance theme accent color dark light nothing red startup intro animation"
     ) {
         addView(createAppearanceColoursSection(activity))
+        var startupCfg = com.andsi.airlyrics.features.settings.StartupSettingsStore.load(activity)
+        addView(settingSwitch(activity, "Startup Intro Animation", startupCfg.enabled) { checked ->
+            startupCfg = com.andsi.airlyrics.features.settings.StartupSettingsStore.update(activity) { it.copy(enabled = checked) }
+        })
+        addView(nothingSegmentedControl(
+            host = activity,
+            options = listOf("250MS", "450MS", "700MS", "1000MS"),
+            selectedIndex = when {
+                startupCfg.durationMs <= 300L -> 0
+                startupCfg.durationMs <= 550L -> 1
+                startupCfg.durationMs <= 850L -> 2
+                else -> 3
+            }
+        ) { idx ->
+            val ms = listOf(250L, 450L, 700L, 1000L)[idx]
+            startupCfg = com.andsi.airlyrics.features.settings.StartupSettingsStore.update(activity) { it.copy(durationMs = ms) }
+        })
     }
     filterCallbacks += appearanceFilter
     container.addView(appearanceDropdown)
+
+    var wordSyncCfg = com.andsi.airlyrics.features.settings.WordSyncSettingsStore.load(activity)
+    val (wordSyncDropdown, wordSyncFilter) = nothingDropdownCard(
+        host = activity,
+        title = "Word Synchronization",
+        summary = "Auto-loop, auto-advance, local speed & highlighting",
+        defaultExpanded = false,
+        keywords = "word sync editor loop advance speed precision highlight"
+    ) {
+        addView(settingSwitch(activity, "Auto-Loop Current Line", wordSyncCfg.autoLoopLine) { checked ->
+            wordSyncCfg = com.andsi.airlyrics.features.settings.WordSyncSettingsStore.update(activity) { it.copy(autoLoopLine = checked) }
+        })
+        addView(settingSwitch(activity, "Auto-Advance on Line Complete", wordSyncCfg.autoAdvanceLine) { checked ->
+            wordSyncCfg = com.andsi.airlyrics.features.settings.WordSyncSettingsStore.update(activity) { it.copy(autoAdvanceLine = checked) }
+        })
+        addView(settingSwitch(activity, "Auto-Save Every Word Tap", wordSyncCfg.autoSaveOnTap) { checked ->
+            wordSyncCfg = com.andsi.airlyrics.features.settings.WordSyncSettingsStore.update(activity) { it.copy(autoSaveOnTap = checked) }
+        })
+        addView(settingSwitch(activity, "Word-Level Highlighting in Playback", wordSyncCfg.highlightEnabled) { checked ->
+            wordSyncCfg = com.andsi.airlyrics.features.settings.WordSyncSettingsStore.update(activity) { it.copy(highlightEnabled = checked) }
+        })
+        addView(nothingSegmentedControl(
+            host = activity,
+            options = listOf("10MS", "25MS", "50MS"),
+            selectedIndex = when (wordSyncCfg.nudgePrecisionMs) {
+                10L -> 0
+                50L -> 2
+                else -> 1
+            }
+        ) { idx ->
+            val p = listOf(10L, 25L, 50L)[idx]
+            wordSyncCfg = com.andsi.airlyrics.features.settings.WordSyncSettingsStore.update(activity) { it.copy(nudgePrecisionMs = p) }
+        })
+    }
+    filterCallbacks += wordSyncFilter
+    container.addView(wordSyncDropdown)
     return ResponsivePage(activity, container, "scroll.SETTINGS.HOME").apply {
         if (animateChildren) post { animateChildrenCascade(activity, container) }
     }
