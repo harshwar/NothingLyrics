@@ -210,6 +210,14 @@ internal fun MainUiHost.createFloatingPreviewCard(
             )
         }
         addView(lyricBody)
+        // Subtle colorful backdrop behind preview card so glass blur vs. solid opacity is immediately visible.
+        val glassBackdrop = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF2B1218.toInt(), 0xFF15182B.toInt(), 0xFF192B3A.toInt())
+        ).apply {
+            cornerRadius = dp(20).toFloat()
+        }
+        background = glassBackdrop
 
         toggleView = ImageButton(this@createFloatingPreviewCard).apply {
             layoutParams = LinearLayout.LayoutParams(toggleSize, toggleSize)

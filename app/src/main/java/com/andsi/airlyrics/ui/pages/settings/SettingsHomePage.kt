@@ -17,6 +17,7 @@ import com.andsi.airlyrics.ui.components.*
 import com.andsi.airlyrics.i18n.localizedLyricsSourceList
 import com.andsi.airlyrics.ui.theme.bindAppearance
 import com.andsi.airlyrics.ui.theme.colorAccentText
+import com.andsi.airlyrics.ui.theme.colorTextMuted
 
 internal fun createSettingsHomePage(activity: MainUiHost, animateChildren: Boolean = true): View  = with(activity) createSettingsHomePage@ {
     // The accent picker owns its height animation. A second CHANGING
@@ -92,15 +93,15 @@ internal fun createSettingsHomePage(activity: MainUiHost, animateChildren: Boole
         })
         addView(nothingSegmentedControl(
             host = activity,
-            options = listOf("250MS", "450MS", "700MS", "1000MS"),
+            options = listOf("1000MS", "1400MS", "1800MS", "2200MS"),
             selectedIndex = when {
-                startupCfg.durationMs <= 300L -> 0
-                startupCfg.durationMs <= 550L -> 1
-                startupCfg.durationMs <= 850L -> 2
+                startupCfg.durationMs <= 1150L -> 0
+                startupCfg.durationMs <= 1550L -> 1
+                startupCfg.durationMs <= 1950L -> 2
                 else -> 3
             }
         ) { idx ->
-            val ms = listOf(250L, 450L, 700L, 1000L)[idx]
+            val ms = listOf(1000L, 1400L, 1800L, 2200L)[idx]
             startupCfg = com.andsi.airlyrics.features.settings.StartupSettingsStore.update(activity) { it.copy(durationMs = ms) }
         })
     }
@@ -138,6 +139,20 @@ internal fun createSettingsHomePage(activity: MainUiHost, animateChildren: Boole
         ) { idx ->
             val p = listOf(10L, 25L, 50L)[idx]
             wordSyncCfg = com.andsi.airlyrics.features.settings.WordSyncSettingsStore.update(activity) { it.copy(nudgePrecisionMs = p) }
+        })
+        addView(spacer(activity, 10))
+        addView(label(activity, "TAP REACTION COMPENSATION", activity.colorTextMuted))
+        addView(nothingSegmentedControl(
+            host = activity,
+            options = listOf("0MS", "50MS", "80MS"),
+            selectedIndex = when (wordSyncCfg.reactionOffsetMs) {
+                0L -> 0
+                80L -> 2
+                else -> 1
+            }
+        ) { idx ->
+            val r = listOf(0L, 50L, 80L)[idx]
+            wordSyncCfg = com.andsi.airlyrics.features.settings.WordSyncSettingsStore.update(activity) { it.copy(reactionOffsetMs = r) }
         })
     }
     filterCallbacks += wordSyncFilter

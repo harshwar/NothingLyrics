@@ -252,7 +252,14 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
 
     root.addView(nothingSectionHeader(host, "ANIMATION PRESET"))
     root.addView(card(host) {
-        val presets = OverlayPreset.entries.filter { it != OverlayPreset.CUSTOM }
+        val presets = listOf(
+            OverlayPreset.INSTANT,
+            OverlayPreset.SOFT,
+            OverlayPreset.BOUNCE,
+            OverlayPreset.TYPEWRITER,
+            OverlayPreset.CINEMATIC,
+            OverlayPreset.COOL
+        )
         val savedName = layoutPrefs.getString(
             "anim_preset",
             layoutPrefs.getString("overlay_animation_preset", OverlayPreset.SOFT.name)
@@ -264,7 +271,12 @@ internal fun createOverlayLayoutAndAnimationSection(scope: FloatingPageScope): V
         }
         val chips = mutableMapOf<OverlayPreset, TextView>()
         presets.forEachIndexed { index, preset ->
-            val chip = nothingChip(host, preset.displayName.uppercase(), preset == selectedPreset) {
+            val labelText = when (preset) {
+                OverlayPreset.SOFT -> "SLIDE UP"
+                OverlayPreset.COOL -> "LED STEP"
+                else -> preset.displayName.uppercase()
+            }
+            val chip = nothingChip(host, labelText, preset == selectedPreset) {
                 selectedPreset = preset
                 chips.forEach { (p, view) -> view.isSelected = (p == selectedPreset) }
                 host.appearance.refresh()

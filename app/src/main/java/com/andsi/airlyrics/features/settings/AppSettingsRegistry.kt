@@ -7,7 +7,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 data class StartupAnimationConfig(
     val enabled: Boolean = true,
-    val durationMs: Long = 450L
+    val durationMs: Long = 1200L
 )
 
 enum class AlbumAnimationStyle(val key: String, val displayName: String) {
@@ -81,6 +81,7 @@ data class WordSyncConfig(
     val autoSaveOnTap: Boolean = true,
     val defaultLocalSpeed: Float = 0.75f,
     val nudgePrecisionMs: Long = 25L,
+    val reactionOffsetMs: Long = 50L,
     val highlightEnabled: Boolean = true
 )
 
@@ -96,7 +97,7 @@ internal object StartupSettingsStore {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cfg = StartupAnimationConfig(
             enabled = p.getBoolean(KEY_ENABLED, true),
-            durationMs = p.getLong(KEY_DURATION_MS, 450L).coerceIn(0L, 1200L)
+            durationMs = p.getLong(KEY_DURATION_MS, 1200L).coerceIn(1000L, 2500L)
         )
         _state.value = cfg
         return cfg
@@ -106,7 +107,7 @@ internal object StartupSettingsStore {
         val next = transform(load(context))
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean(KEY_ENABLED, next.enabled)
-            .putLong(KEY_DURATION_MS, next.durationMs.coerceIn(0L, 1200L))
+            .putLong(KEY_DURATION_MS, next.durationMs.coerceIn(1000L, 2500L))
             .apply()
         _state.value = next
         return next
@@ -221,6 +222,7 @@ internal object WordSyncSettingsStore {
     private const val KEY_AUTO_SAVE = "auto_save"
     private const val KEY_DEFAULT_SPEED = "default_speed"
     private const val KEY_PRECISION_MS = "precision_ms"
+    private const val KEY_REACTION_OFFSET_MS = "reaction_offset_ms"
     private const val KEY_HIGHLIGHT_ENABLED = "highlight_enabled"
 
     private val _state = MutableStateFlow(WordSyncConfig())
@@ -234,6 +236,7 @@ internal object WordSyncSettingsStore {
             autoSaveOnTap = p.getBoolean(KEY_AUTO_SAVE, true),
             defaultLocalSpeed = p.getFloat(KEY_DEFAULT_SPEED, 0.75f).coerceIn(0.5f, 1.0f),
             nudgePrecisionMs = p.getLong(KEY_PRECISION_MS, 25L).coerceIn(10L, 100L),
+            reactionOffsetMs = p.getLong(KEY_REACTION_OFFSET_MS, 50L).coerceIn(0L, 150L),
             highlightEnabled = p.getBoolean(KEY_HIGHLIGHT_ENABLED, true)
         )
         _state.value = cfg
@@ -248,6 +251,7 @@ internal object WordSyncSettingsStore {
             .putBoolean(KEY_AUTO_SAVE, next.autoSaveOnTap)
             .putFloat(KEY_DEFAULT_SPEED, next.defaultLocalSpeed.coerceIn(0.5f, 1.0f))
             .putLong(KEY_PRECISION_MS, next.nudgePrecisionMs.coerceIn(10L, 100L))
+            .putLong(KEY_REACTION_OFFSET_MS, next.reactionOffsetMs.coerceIn(0L, 150L))
             .putBoolean(KEY_HIGHLIGHT_ENABLED, next.highlightEnabled)
             .apply()
         _state.value = next

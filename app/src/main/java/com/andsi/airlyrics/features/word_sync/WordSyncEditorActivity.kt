@@ -55,6 +55,8 @@ class WordSyncEditorActivity : Activity() {
     private var currentLineIndex = 0
     private var selectedWordIndex = 0
     private val undoStack = ArrayDeque<UndoAction>()
+    private var tempAudioFile: java.io.File? = null
+    private lateinit var deleteAudioBtn: TextView
 
     private lateinit var headerTitle: TextView
     private lateinit var progressText: TextView
@@ -133,7 +135,7 @@ class WordSyncEditorActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val closeBtn = makeBtn("CLOSE") { finish() }
+        val closeBtn = makeBtn("CLOSE") { handleExitWithAudioCleanup() }
         headerTitle = TextView(this).apply {
             text = "WORD SYNC EDITOR"
             textSize = 15f
@@ -248,10 +250,16 @@ class WordSyncEditorActivity : Activity() {
         }
         speedBtn = makeBtn("1.00x") { cycleSpeed() }
         val audioBtn = makeBtn("AUDIO FILE") { pickLocalAudio() }
+        val downloadAudioBtn = makeBtn("AUDIO URL") { showDownloadAudioDialog() }
+        deleteAudioBtn = makeBtn("DEL AUDIO") { deleteTempAudio(showToast = true) }.apply {
+            visibility = View.GONE
+        }
+        val resetLineBtn = makeBtn("RESET LINE") { resetCurrentLine() }
+        val resetAllBtn = makeBtn("RESET ALL") { confirmResetAll() }
         val offsetBtn = makeBtn("OFFSET") { showGlobalOffsetDialog() }
         val shareBtn = makeBtn("EXPORT/IMPORT") { showShareDialog() }
 
-        listOf(playPauseBtn, autoLoopBtn, speedBtn, audioBtn, offsetBtn, shareBtn).forEachIndexed { idx, btn ->
+        listOf(playPauseBtn, autoLoopBtn, speedBtn, audioBtn, downloadAudioBtn, deleteAudioBtn, resetLineBtn, resetAllBtn, offsetBtn, shareBtn).forEachIndexed { idx, btn ->
             toolsRow.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 if (idx > 0) marginStart = dp(6)
             })
@@ -321,7 +329,8 @@ class WordSyncEditorActivity : Activity() {
         val doc = document ?: return
         val line = doc.lines.getOrNull(currentLineIndex) ?: return
         val word = line.words.getOrNull(selectedWordIndex) ?: return
-        val posMs = playback.currentPositionMs()
+        val cfg = WordSyncSettingsStore.load(this)
+        val posMs = (playback.currentPositionMs() - cfg.reactionOffsetMs).coerceAtLeast(0L)
 
         undoStack.addLast(UndoAction(currentLineIndex, selectedWordIndex, word.startMs, selectedWordIndex))
         val updatedWords = line.words.mapIndexed { idx, w ->
@@ -378,6 +387,124 @@ class WordSyncEditorActivity : Activity() {
         WordSyncRepository.saveImmediate(this, nextDoc)
         replayCurrentLine()
         renderEditor()
+    }
+
+    private fun resetCurrentLine() {
+        val doc = document ?: return
+        val line = doc.lines.getOrNull(currentLineIndex) ?: return
+        val cleared = line.copy(words = line.words.map { it.copy(startMs = null, endMs = null) })
+        val updatedLines = doc.lines.mapIndexed { idx, l -> if (idx == currentLineIndex) cleared else l }
+        val nextDoc = doc.copy(lines = updatedLines, lastEditedLineIndex = currentLineIndex)
+        document = nextDoc
+        selectedWordIndex = 0
+        undoStack.clear()
+        WordSyncRepository.saveImmediate(this, nextDoc)
+        renderEditor()
+        Toast.makeText(this, "Line ${currentLineIndex + 1} reset", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun confirmResetAll() {
+        val doc = document ?: return
+        AlertDialog.Builder(this)
+            .setTitle("Reset All Word Timestamps?")
+            .setMessage("This clears all word timings for \"${doc.title}\" while keeping the original line timestamps intact.")
+            .setPositiveButton("Reset All") { _, _ ->
+                val clearedLines = doc.lines.map { line ->
+                    line.copy(words = line.words.map { it.copy(startMs = null, endMs = null) })
+                }
+                val nextDoc = doc.copy(lines = clearedLines, lastEditedLineIndex = 0)
+                document = nextDoc
+                currentLineIndex = 0
+                selectedWordIndex = 0
+                undoStack.clear()
+                WordSyncRepository.saveImmediate(this, nextDoc)
+                renderEditor()
+                Toast.makeText(this, "All word timestamps cleared", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showDownloadAudioDialog() {
+        val input = EditText(this).apply {
+            hint = "https://... (.mp3 / .m4a / .wav)"
+            inputType = android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Download Temp Audio for Sync")
+            .setMessage("Downloads audio into temporary cache for 0.5x–1.0x speed syncing. You can delete it right after syncing.")
+            .setView(input)
+            .setPositiveButton("Download") { _, _ ->
+                val rawUrl = input.text.toString().trim()
+                if (!rawUrl.startsWith("http://") && !rawUrl.startsWith("https://")) {
+                    Toast.makeText(this, "Enter a valid http/https audio URL", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                Toast.makeText(this, "Downloading temporary audio...", Toast.LENGTH_SHORT).show()
+                scope.launch {
+                    val fileResult = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val dir = java.io.File(cacheDir, "word_sync_audio").apply { mkdirs() }
+                            val out = java.io.File(dir, "sync_${System.currentTimeMillis()}.audio")
+                            val conn = (java.net.URL(rawUrl).openConnection() as java.net.HttpURLConnection).apply {
+                                connectTimeout = 10_000
+                                readTimeout = 20_000
+                            }
+                            conn.inputStream.use { inputStream ->
+                                out.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
+                            }
+                            out
+                        }
+                    }
+                    fileResult.onSuccess { file ->
+                        tempAudioFile?.delete()
+                        tempAudioFile = file
+                        deleteAudioBtn.visibility = View.VISIBLE
+                        val defaultSpeed = WordSyncSettingsStore.load(this@WordSyncEditorActivity).defaultLocalSpeed
+                        playback.loadLocalAudio(
+                            uri = android.net.Uri.fromFile(file),
+                            initialSpeed = defaultSpeed,
+                            onPrepared = {
+                                speedBtn.text = String.format(Locale.ROOT, "%.2fx", playback.getSpeed())
+                                Toast.makeText(this@WordSyncEditorActivity, "Temp audio ready (${speedBtn.text})", Toast.LENGTH_SHORT).show()
+                            },
+                            onError = { err -> Toast.makeText(this@WordSyncEditorActivity, err, Toast.LENGTH_SHORT).show() }
+                        )
+                    }.onFailure { err ->
+                        Toast.makeText(this@WordSyncEditorActivity, "Download failed: ${err.message}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun deleteTempAudio(showToast: Boolean) {
+        playback.switchToExternal()
+        speedBtn.text = "1.00x"
+        val deleted = tempAudioFile?.delete() ?: false
+        tempAudioFile = null
+        deleteAudioBtn.visibility = View.GONE
+        if (showToast) {
+            Toast.makeText(this, if (deleted) "Temporary audio deleted" else "Switched to external player", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun handleExitWithAudioCleanup() {
+        val file = tempAudioFile
+        if (file != null && file.exists()) {
+            AlertDialog.Builder(this)
+                .setTitle("Delete Temporary Audio?")
+                .setMessage("Remove the downloaded audio file from cache before closing?")
+                .setPositiveButton("Delete & Close") { _, _ ->
+                    deleteTempAudio(showToast = false)
+                    finish()
+                }
+                .setNegativeButton("Keep & Close") { _, _ -> finish() }
+                .show()
+        } else {
+            finish()
+        }
     }
 
     private fun moveLine(delta: Int) {

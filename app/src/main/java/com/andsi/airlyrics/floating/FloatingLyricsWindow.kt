@@ -615,6 +615,7 @@ internal class FloatingLyricsWindow(
         val style = frame.style
         val theme = ThemeStateHolder.current()
         val density = windowContext.resources.displayMetrics.density
+        val blurFrac = style.backgroundBlurPercent.coerceIn(0, 100) / 100f
         val background = if (panelMode && !isVerticalStrip) {
             GradientDrawable().apply {
                 val radiusDp = if (frame.layout.cornerRadiusDp > 0) frame.layout.cornerRadiusDp else 20
@@ -626,14 +627,26 @@ internal class FloatingLyricsWindow(
                     style.backgroundColor != 0 -> style.backgroundColor
                     else -> theme.overlayPanelBg
                 }
-                val panelColor = when (style.backgroundAlpha.coerceIn(0, 255)) {
+                val effectiveAlpha = if (blurFrac > 0f && style.backgroundAlpha > 0) {
+                    val userFrac = style.backgroundAlpha.coerceIn(0, 255) / 255f
+                    (minOf(userFrac, 1f - blurFrac * 0.45f) * 255f).roundToInt().coerceIn(24, 240)
+                } else {
+                    style.backgroundAlpha.coerceIn(0, 255)
+                }
+                val panelColor = when (effectiveAlpha) {
                     0 -> Color.TRANSPARENT
                     255 -> AirColorUtils.opaqueRgb(baseBg)
-                    else -> AirColorUtils.withAlpha(baseBg, style.backgroundAlpha)
+                    else -> AirColorUtils.withAlpha(baseBg, effectiveAlpha)
                 }
                 setColor(panelColor)
-                if (style.backgroundAlpha > 0) {
-                    val strokeColor = if (useAlbumPalette) theme.overlayPanelOutline else AirColorUtils.withAlpha(theme.overlayPanelOutline, style.backgroundAlpha)
+                if (effectiveAlpha > 0) {
+                    val strokeColor = if (blurFrac > 0f) {
+                        Color.argb((30 + blurFrac * 45).roundToInt().coerceIn(0, 80), 255, 255, 255)
+                    } else if (useAlbumPalette) {
+                        theme.overlayPanelOutline
+                    } else {
+                        AirColorUtils.withAlpha(theme.overlayPanelOutline, effectiveAlpha)
+                    }
                     setStroke((1f * density).roundToInt().coerceAtLeast(1), strokeColor)
                 } else {
                     setStroke(0, Color.TRANSPARENT)
@@ -641,18 +654,20 @@ internal class FloatingLyricsWindow(
             }
         } else null
         val window = overlayDialog?.window
-        // System background blur follows the axis-aligned window outline.
-        val windowBackground = background?.takeIf { window != null && frame.layout.isAxisAligned }
-        frame.lyrics.background = if (windowBackground == null) background else null
-        window?.setBackgroundDrawable(windowBackground ?: Color.TRANSPARENT.toDrawable())
+        // When blur is 0% and solid, draw directly on frame.lyrics so window compositing never bleeds through.
+        val useWindowBackground = background != null && window != null && frame.layout.isAxisAligned && blurFrac > 0f
+        frame.lyrics.background = if (useWindowBackground) null else background
+        window?.setBackgroundDrawable(if (useWindowBackground) background else Color.TRANSPARENT.toDrawable())
     }
 
     private fun applyBackgroundBlur(frame: OverlayContent, panelMode: Boolean = frame.style.backgroundEnabled) {
         val window = overlayDialog?.window ?: return
         if (Build.VERSION.SDK_INT >= 31) {
             val style = frame.style
-            val radius = if (panelMode && !isVerticalStrip) {
-                (dp(32) * style.backgroundBlurPercent.coerceIn(0, 100) / 100f)
+            val pm = context.getSystemService(android.os.PowerManager::class.java)
+            val screenInteractive = pm?.isInteractive ?: true
+            val radius = if (panelMode && !isVerticalStrip && screenInteractive && style.backgroundBlurPercent > 0) {
+                (dp(48) * style.backgroundBlurPercent.coerceIn(0, 100) / 100f)
                     .roundToInt().coerceAtMost(150)
             } else 0
             val axisAligned = frame.layout.isAxisAligned

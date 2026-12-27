@@ -216,7 +216,15 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v3.0.1
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.1
+• Redesigned Settings & dropdown cards with tonal surface layers (removed nested wireframe borders) and live iOS-style glassmorphism preview backdrop.
+• Upgraded Background Bubble blur & opacity: 0% blur + 100% opacity is 100% solid; higher blur produces iOS frosted glass with smart idle battery guard.
+• Updated Startup Intro Animation (>= 1000ms options, 1200ms default) with clean SplashScreen handoff.
+• Streamlined Floating Animation Presets to 6 distinct styles (Instant, Slide Up, Bounce, Typewriter, Cinematic, LED Step).
+• Added Reset Line, Reset All, Temp Audio URL download/cleanup, and Tap Reaction Compensation (-50ms) to Word Sync Editor.
+• Added Android Quick Settings Tile (Nothing Lyrics) and fixed GitHub Actions OTA manifest push.
+
+v3.0.1
 • Audited and deduplicated settings across Floating, Black Screen, and Settings (removed duplicate Window Layout, Auto-Hide When Paused, and Launch Black-Screen controls).
 • Fixed Shadow 100% opacity rendering in FloatingLyricsWindow (clamped blur radius to 25px and preserved full alpha).
 • Differentiated all Floating Animation Presets (Bounce, Cinematic, Flow, Wave, Fast, Speed, Soft, Typewriter, Cool) so each renders distinct motion.

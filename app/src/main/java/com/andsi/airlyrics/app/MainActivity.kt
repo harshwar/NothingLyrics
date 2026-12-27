@@ -21,7 +21,11 @@ class MainActivity : AppCompatActivity() {
         graph = MainGraph(this, mainViewModel)
         graph.onCreate()
         if (savedInstanceState == null) {
-            StartupIntroOverlay.attachIfEnabled(this)
+            window?.decorView?.postDelayed({
+                if (!isFinishing && !isDestroyed) {
+                    StartupIntroOverlay.attachIfEnabled(this)
+                }
+            }, 180L)
         }
     }
 

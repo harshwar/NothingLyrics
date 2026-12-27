@@ -263,27 +263,54 @@ internal fun nothingDropdownCard(
     val body = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         visibility = if (expanded) View.VISIBLE else View.GONE
-        setPadding(0, dp(10), 0, 0)
+        setPadding(dp(14), dp(10), dp(14), dp(14))
         contentBuilder()
     }
+    // Flatten inner wireframe card borders so dropdowns look tonal instead of skeletony.
+    fun flattenInnerCards(v: View) {
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                val child = v.getChildAt(i)
+                val bg = child.background
+                if (child is LinearLayout && bg is GradientDrawable) {
+                    bg.setStroke(0, Color.TRANSPARENT)
+                    bg.setColor(0x0DFFFFFF)
+                    bg.cornerRadius = dp(16).toFloat()
+                }
+                flattenInnerCards(child)
+            }
+        }
+    }
+    flattenInnerCards(body)
+
     val chevron = TextView(this@with).apply {
         text = if (expanded) "▾" else "▸"
-        textSize = 16f
-        setPadding(dp(8), 0, 0, 0)
+        textSize = 14f
+        gravity = Gravity.CENTER
+        setPadding(dp(10), dp(4), dp(10), dp(4))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(99).toFloat()
+            setColor(0x14FFFFFF)
+        }
     }
     val titleView = TextView(this@with).apply {
         text = title
-        applyLabelStyle(host, uppercase = true, sizeSp = 13f)
+        applyLabelStyle(host, uppercase = true, sizeSp = 13.5f)
     }
     val summaryView = TextView(this@with).apply {
         text = summary
         textSize = 12f
         visibility = if (summary.isNotBlank()) View.VISIBLE else View.GONE
     }
+    val headerBg = GradientDrawable().apply {
+        cornerRadius = dp(20).toFloat()
+    }
     val header = LinearLayout(this@with).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(48)
+        minimumHeight = dp(54)
+        setPadding(dp(16), dp(12), dp(14), dp(12))
+        background = headerBg
         isClickable = true
         isFocusable = true
         addView(LinearLayout(this@with).apply {
@@ -300,14 +327,27 @@ internal fun nothingDropdownCard(
             performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         }
     }
-    val cardView = card(this) {
+    val cardBg = GradientDrawable().apply {
+        cornerRadius = dp(22).toFloat()
+    }
+    val cardView = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = cardBg
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = dp(12)
+        }
         addView(header)
         addView(body)
     }
     bindAppearance(cardView) {
+        cardBg.setColor(colorCard)
+        headerBg.setColor(androidx.core.graphics.ColorUtils.blendARGB(colorCard, colorTextStrong, 0.06f))
         titleView.setTextColor(colorTextStrong)
         summaryView.setTextColor(host.colorTextMuted)
-        chevron.setTextColor(host.colorTextMuted)
+        chevron.setTextColor(colorTextStrong)
     }
     fun collectTexts(v: View, out: StringBuilder) {
         if (v is TextView) out.append(' ').append(v.text)
