@@ -587,7 +587,9 @@ internal class FloatingLyricsWindow(
             previous?.backgroundEnabled != effectivePanelMode || previousLayout?.isAxisAligned != layout.isAxisAligned
         if (force || backgroundPlacementChanged ||
             (effectivePanelMode && (previous?.backgroundColor != style.backgroundColor ||
-                previous.backgroundAlpha != style.backgroundAlpha || previousLayout?.cornerRadiusDp != layout.cornerRadiusDp))
+                previous.backgroundAlpha != style.backgroundAlpha ||
+                previous.backgroundBlurPercent != style.backgroundBlurPercent ||
+                previousLayout?.cornerRadiusDp != layout.cornerRadiusDp))
         ) {
             applyBackground(frame, effectivePanelMode)
         }
@@ -629,7 +631,7 @@ internal class FloatingLyricsWindow(
                 }
                 val effectiveAlpha = if (blurFrac > 0f && style.backgroundAlpha > 0) {
                     val userFrac = style.backgroundAlpha.coerceIn(0, 255) / 255f
-                    (minOf(userFrac, 1f - blurFrac * 0.45f) * 255f).roundToInt().coerceIn(24, 240)
+                    (minOf(userFrac, 1f - blurFrac * 0.72f) * 255f).roundToInt().coerceIn(28, 220)
                 } else {
                     style.backgroundAlpha.coerceIn(0, 255)
                 }

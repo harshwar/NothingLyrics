@@ -216,7 +216,12 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v3.1
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.1.1
+• Fixed Background Blur slider not triggering background redraw in FloatingLyricsWindow and preview card glass/shadow parity.
+• Tuned iOS glassmorphism alpha curve so 100% blur lets blurred background shine through cleanly while 0% blur + 100% opacity stays solid.
+• Selecting a Skin Preset, Text Color, or Background Color now immediately disables album-colour override so custom choices apply live.
+
+v3.1
 • Redesigned Settings & dropdown cards with tonal surface layers (removed nested wireframe borders) and live iOS-style glassmorphism preview backdrop.
 • Upgraded Background Bubble blur & opacity: 0% blur + 100% opacity is 100% solid; higher blur produces iOS frosted glass with smart idle battery guard.
 • Updated Startup Intro Animation (>= 1000ms options, 1200ms default) with clean SplashScreen handoff.

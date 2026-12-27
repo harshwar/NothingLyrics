@@ -366,10 +366,11 @@ internal class MainActivityUiHost(
         setTextColor(style.textColor)
         setLineSpacing(dp(FloatingPageTokens.PREVIEW_LINE_SPACING_EXTRA_DP).toFloat(), 1f)
         setShadowLayer(
-            style.shadowRadius * thumbnailScale,
+            (style.shadowRadius * resources.displayMetrics.density * thumbnailScale * 0.65f).coerceIn(0f, 25f),
             0f,
             0f,
-            AirColorUtils.multiplyAlpha(style.shadowColor, Color.alpha(style.textColor))
+            if (Color.alpha(style.textColor) >= 255) style.shadowColor
+            else AirColorUtils.multiplyAlpha(style.shadowColor, Color.alpha(style.textColor))
         )
         setPadding(
             dp((style.paddingHorizontalDp * thumbnailScale).roundToInt()),
@@ -377,10 +378,25 @@ internal class MainActivityUiHost(
             dp((style.paddingHorizontalDp * thumbnailScale).roundToInt()),
             dp((style.paddingVerticalDp * thumbnailScale).roundToInt())
         )
+        val blurFrac = style.backgroundBlurPercent.coerceIn(0, 100) / 100f
+        val effectiveAlpha = if (blurFrac > 0f && style.backgroundAlpha > 0) {
+            val userFrac = style.backgroundAlpha.coerceIn(0, 255) / 255f
+            (minOf(userFrac, 1f - blurFrac * 0.72f) * 255f).roundToInt().coerceIn(28, 220)
+        } else {
+            style.backgroundAlpha.coerceIn(0, 255)
+        }
         background = if (style.backgroundEnabled) {
             GradientDrawable().apply {
                 cornerRadius = dp((style.cornerRadiusDp * thumbnailScale).roundToInt()).toFloat()
-                setColor(AirColorUtils.withAlpha(style.backgroundColor, style.backgroundAlpha))
+                val fill = when (effectiveAlpha) {
+                    0 -> Color.TRANSPARENT
+                    255 -> AirColorUtils.opaqueRgb(style.backgroundColor)
+                    else -> AirColorUtils.withAlpha(style.backgroundColor, effectiveAlpha)
+                }
+                setColor(fill)
+                if (blurFrac > 0f && effectiveAlpha > 0) {
+                    setStroke(dp(1), Color.argb((30 + blurFrac * 45).roundToInt().coerceIn(0, 80), 255, 255, 255))
+                }
             }
         } else {
             null

@@ -148,6 +148,7 @@ internal class FloatingController(
     }
 
     fun applyPreset(preset: String) {
+        com.andsi.airlyrics.ui.theme.ColourEnginePreferences.update(appContext) { it.copy(overlayColoursEnabled = false) }
         FloatingLyricsStyleStore.applyPreset(appContext, preset)
         notifyStyleChanged()
     }
@@ -163,6 +164,7 @@ internal class FloatingController(
     }
 
     fun applyTextColor(color: Int) {
+        com.andsi.airlyrics.ui.theme.ColourEnginePreferences.update(appContext) { it.copy(overlayColoursEnabled = false) }
         FloatingLyricsStyleStore.setTextColor(appContext, color)
         notifyStyleChanged()
     }
@@ -173,6 +175,7 @@ internal class FloatingController(
     }
 
     fun applyBackgroundColor(color: Int) {
+        com.andsi.airlyrics.ui.theme.ColourEnginePreferences.update(appContext) { it.copy(overlayColoursEnabled = false) }
         FloatingLyricsStyleStore.setBackgroundColor(appContext, color)
         notifyStyleChanged()
     }
