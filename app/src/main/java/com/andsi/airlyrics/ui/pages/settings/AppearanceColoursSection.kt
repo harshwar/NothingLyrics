@@ -131,22 +131,6 @@ internal fun createAppearanceColoursSection(activity: MainUiHost): View = with(a
             isHorizontalScrollBarEnabled = false
             addView(chipRow)
         })
-
-        addView(spacer(activity, 16))
-        addView(secondaryActionButton(activity, "LAUNCH BLACK-SCREEN MODE") {
-            val media = mediaPageState()
-            val title = media.selectedTitle.orEmpty()
-            val meta = listOfNotNull(media.selectedTitle, media.selectedArtist)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            val intent = BlackScreenLyricsActivity.createIntent(
-                context = activity.activity,
-                currentLine = currentLyricsState().plainLyricsTitle?.ifBlank { null } ?: title.ifBlank { "No active lyrics" },
-                nextLine = "",
-                meta = meta
-            )
-            activity.startActivity(intent)
-        })
     })
 
     return section

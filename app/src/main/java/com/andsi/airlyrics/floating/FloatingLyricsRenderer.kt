@@ -1161,7 +1161,7 @@ internal class FloatingLyricsRenderer(
 
         val density = view.resources.displayMetrics.density
         val effectiveTravelDp = when {
-            spec.travelDp > 0f -> spec.travelDp.coerceAtLeast(6f)
+            spec.travelDp > 0f -> spec.travelDp
             spec.lineStyle == LineChangeStyle.TYPEWRITER -> 8f
             else -> 0f
         }
@@ -1198,12 +1198,14 @@ internal class FloatingLyricsRenderer(
             val startAlpha = if (spec.lineStyle == LineChangeStyle.STEPPED_LED) 0.25f else 0f
             val startOffsetY = when (spec.lineStyle) {
                 LineChangeStyle.SLIDE, LineChangeStyle.SLIDE_AND_FADE, LineChangeStyle.SCROLL_STACK,
-                LineChangeStyle.PER_WORD_RISE, LineChangeStyle.PER_CHARACTER_RISE -> travelPx
+                LineChangeStyle.PER_WORD_RISE, LineChangeStyle.PER_CHARACTER_RISE,
+                LineChangeStyle.SPRING_POP, LineChangeStyle.SCALE_FOCUS -> travelPx
                 else -> 0f
             }
-            val startScale = when (spec.lineStyle) {
-                LineChangeStyle.SCALE_FOCUS, LineChangeStyle.SPRING_POP -> spec.neighbourScale.coerceIn(0.7f, 1f)
-                else -> 1f
+            val startScale = if (spec.neighbourScale < 0.999f) {
+                spec.neighbourScale.coerceIn(0.7f, 1f)
+            } else {
+                1f
             }
             val startReveal = if (spec.lineStyle == LineChangeStyle.TYPEWRITER) 0.05f else 1f
             val stepped = spec.lineStyle == LineChangeStyle.STEPPED_LED

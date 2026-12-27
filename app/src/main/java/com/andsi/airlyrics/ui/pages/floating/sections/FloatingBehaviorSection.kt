@@ -44,19 +44,6 @@ internal fun FloatingPageScope.addBehaviorSection(list: LinearLayout) = with(hos
         })
 
         addView(spacer(host, 12))
-        addView(label(host, "AUTO-HIDE WHEN PAUSED", host.colorTextMuted).apply {
-            host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
-        })
-        addView(nothingSegmentedControl(
-            host = host,
-            options = listOf("OFF", "ON"),
-            selectedIndex = if (autoHideWhenPausedEnabled()) 1 else 0
-        ) { idx ->
-            uiActions.setAutoHideWhenPaused(idx == 1)
-            refreshFloatingSettingTiles()
-        })
-
-        addView(spacer(host, 12))
         addView(label(host, "CONTROLS & SCOPE", host.colorTextMuted).apply {
             host.bindAppearance(this) { it.setTextColor(host.colorTextMuted) }
         })

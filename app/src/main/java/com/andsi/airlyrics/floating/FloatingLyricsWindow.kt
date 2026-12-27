@@ -555,8 +555,13 @@ internal class FloatingLyricsWindow(
         val effectivePanelMode = style.backgroundEnabled
         val textAlpha = Color.alpha(activeTextColor)
         if (style.shadowRadius > 0f && Color.alpha(style.shadowColor) > 0) {
-            val haloRadius = style.shadowRadius * windowContext.resources.displayMetrics.density
-            view.setShadowLayer(haloRadius, 0f, 0f, AirColorUtils.multiplyAlpha(style.shadowColor, textAlpha))
+            val haloRadius = (style.shadowRadius * windowContext.resources.displayMetrics.density * 0.65f).coerceIn(1f, 25f)
+            val resolvedShadowColor = if (textAlpha >= 255) {
+                style.shadowColor
+            } else {
+                AirColorUtils.multiplyAlpha(style.shadowColor, textAlpha)
+            }
+            view.setShadowLayer(haloRadius, 0f, 0f, resolvedShadowColor)
         } else {
             view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }

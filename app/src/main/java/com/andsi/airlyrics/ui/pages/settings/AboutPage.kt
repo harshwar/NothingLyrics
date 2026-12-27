@@ -216,7 +216,12 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v3.0
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.0.1
+• Audited and deduplicated settings across Floating, Black Screen, and Settings (removed duplicate Window Layout, Auto-Hide When Paused, and Launch Black-Screen controls).
+• Fixed Shadow 100% opacity rendering in FloatingLyricsWindow (clamped blur radius to 25px and preserved full alpha).
+• Differentiated all Floating Animation Presets (Bounce, Cinematic, Flow, Wave, Fast, Speed, Soft, Typewriter, Cool) so each renders distinct motion.
+
+v3.0
 • Added Word Synchronization Editor (tap-to-sync words, auto-loop, local 0.5x-1.0x speed, Spotify/MediaSession sync, undo/redo, fine-tune adjuster, global offset, Enhanced LRC export/import, live word highlighting).
 • Added Album Artwork Animation System in Black Screen mode (1.3s adaptive particle reconstruction/disintegration, monochrome-to-colour, organic diffusion, RGB separation, light-sweep reveal, persistent colour waves).
 • Fixed Floating overlay album colour adaptation, 0%-100% opacity parity, live Media seekbar ticker, and track/artwork consistency.

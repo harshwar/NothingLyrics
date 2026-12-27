@@ -158,10 +158,10 @@ internal class FloatingPageScope(
                 filterCallbacks.forEach { it(query) }
             })
             addView(addDropdownCategory(
-                title = "Window & Updates",
-                summary = "Layout, dimensions, padding, OTA updates",
+                title = "Window, Romanization & Updates",
+                summary = "Layout, dimensions, romanization, animation preset & OTA",
                 defaultExpanded = true,
-                keywords = "window size width height radius padding spacing alignment layout ota update"
+                keywords = "window size width height radius padding spacing layout romanization indic preset interlude ota update"
             ) {
                 addView(createOverlayLayoutAndAnimationSection(this@FloatingPageScope))
             })

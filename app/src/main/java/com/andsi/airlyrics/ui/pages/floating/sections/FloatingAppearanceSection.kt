@@ -356,61 +356,12 @@ internal fun FloatingPageScope.addAppearanceSection(list: LinearLayout) = with(h
         panelOpeners[FloatingPanelId.TEXT_OPACITY] = { opacityChip.performClick() }
         addChipRow(col, opacityChip)
 
-        lateinit var windowLayoutChip: TextView
-        windowLayoutChip = nothingChip(
-            host,
-            "${getString(R.string.ui_window_layout)}  ·  ${getString(R.string.ui_width)} ${style().maxWidthPercent}%",
-            false
-        ) {
-            openingPanelId = FloatingPanelId.WINDOW_LAYOUT
-            openStylePanel(
-                windowLayoutChip,
-                getString(R.string.ui_window_layout),
-                restoreDefaults = { current, defaults ->
-                    current.copy(
-                        maxWidthPercent = defaults.maxWidthPercent,
-                        rotationDegrees = defaults.rotationDegrees,
-                        paddingHorizontalDp = defaults.paddingHorizontalDp,
-                        paddingVerticalDp = defaults.paddingVerticalDp
-                    )
-                }
-            ) { edits ->
-                addView(edits.slider(
-                    getString(R.string.ui_max_width), FloatingLyricsStyle::maxWidthPercent,
-                    min = 45, max = 100, suffix = "%",
-                    write = { applyFloatingMaxWidthPercent(it.maxWidthPercent) }
-                ) { style, value -> style.copy(maxWidthPercent = value) })
-                addView(edits.slider(
-                    getString(R.string.ui_rotation_angle), FloatingLyricsStyle::rotationDegrees,
-                    min = FloatingLyricsRotation.MIN_DEGREES,
-                    max = FloatingLyricsRotation.MAX_DEGREES,
-                    suffix = "°",
-                ) { style, degrees ->
-                    style.copy(rotationDegrees = degrees)
-                })
-                addView(edits.slider(
-                    getString(R.string.ui_horizontal_padding), FloatingLyricsStyle::paddingHorizontalDp,
-                    min = 0, max = 36, suffix = "dp",
-                    write = { applyFloatingPaddingHorizontal(it.paddingHorizontalDp) }
-                ) { style, value -> style.copy(paddingHorizontalDp = value) })
-                addView(edits.slider(
-                    getString(R.string.ui_vertical_padding), FloatingLyricsStyle::paddingVerticalDp,
-                    min = 0, max = 28, suffix = "dp",
-                    write = { applyFloatingPaddingVertical(it.paddingVerticalDp) }
-                ) { style, value -> style.copy(paddingVerticalDp = value) })
-            }
-        }
-        windowLayoutChip.setTag(R.id.interaction_anchor, "panel:${FloatingPanelId.WINDOW_LAYOUT.name}")
-        panelOpeners[FloatingPanelId.WINDOW_LAYOUT] = { windowLayoutChip.performClick() }
-        addChipRow(col, windowLayoutChip)
-
         chipRefreshCallbacks += {
             val s = style()
             textSizeChip.text = "${getString(R.string.ui_font_size)}  ·  ${s.textSizeSp.toInt()} sp"
             fontChip.text = "${getString(R.string.ui_font)}  ·  ${fontFamilySubtitle(s.fontFamily)}"
             fontWeightChip.text = "${getString(R.string.ui_font_weight)}  ·  ${fontWeightSubtitle(s.fontWeight)}"
             opacityChip.text = "${getString(R.string.ui_font_opacity)}  ·  ${fontOpacitySubtitle(s.textColor)}"
-            windowLayoutChip.text = "${getString(R.string.ui_window_layout)}  ·  ${getString(R.string.ui_width)} ${s.maxWidthPercent}%"
         }
 
         addView(col)
