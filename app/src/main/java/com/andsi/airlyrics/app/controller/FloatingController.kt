@@ -236,7 +236,7 @@ internal class FloatingController(
     }
 
     fun notifyStyleChanged() {
-        if (state.quickFloatingVisible) {
+        if (state.quickFloatingVisible || QuickFloatingStore.isDesiredVisible(appContext)) {
             sendFloatingCommand(FloatingServiceCommand.ApplyStyle)
         }
     }

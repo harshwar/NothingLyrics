@@ -618,46 +618,54 @@ internal class FloatingLyricsWindow(
         val theme = ThemeStateHolder.current()
         val density = windowContext.resources.displayMetrics.density
         val blurFrac = style.backgroundBlurPercent.coerceIn(0, 100) / 100f
+        val userAlpha = style.backgroundAlpha.coerceIn(0, 255)
         val background = if (panelMode && !isVerticalStrip) {
+            val radiusDp = if (frame.layout.cornerRadiusDp > 0) frame.layout.cornerRadiusDp else 20
+            val useAlbumPalette = com.andsi.airlyrics.ui.theme.ColourEnginePreferences
+                .load(windowContext, theme.isDark).overlayColoursEnabled && theme.artworkHash.isNotEmpty()
+            val baseBg = when {
+                useAlbumPalette -> theme.overlayPanelBg
+                style.backgroundColor != 0 -> style.backgroundColor
+                else -> theme.overlayPanelBg
+            }
+            val panelColor = when (userAlpha) {
+                0 -> Color.TRANSPARENT
+                255 -> AirColorUtils.opaqueRgb(baseBg)
+                else -> AirColorUtils.withAlpha(baseBg, userAlpha)
+            }
+            val isFrostedGlass = blurFrac > 0f && userAlpha in 1..254
             GradientDrawable().apply {
-                val radiusDp = if (frame.layout.cornerRadiusDp > 0) frame.layout.cornerRadiusDp else 20
                 cornerRadius = dp(radiusDp).toFloat()
-                val useAlbumPalette = com.andsi.airlyrics.ui.theme.ColourEnginePreferences
-                    .load(windowContext, theme.isDark).overlayColoursEnabled && theme.artworkHash.isNotEmpty()
-                val baseBg = when {
-                    useAlbumPalette -> theme.overlayPanelBg
-                    style.backgroundColor != 0 -> style.backgroundColor
-                    else -> theme.overlayPanelBg
-                }
-                val effectiveAlpha = if (blurFrac > 0f && style.backgroundAlpha > 0) {
-                    val userFrac = style.backgroundAlpha.coerceIn(0, 255) / 255f
-                    (minOf(userFrac, 1f - blurFrac * 0.72f) * 255f).roundToInt().coerceIn(28, 220)
+                if (isFrostedGlass) {
+                    // Smooth iOS-style frosted sheen (top highlight -> tinted glass body).
+                    val topSheen = androidx.core.graphics.ColorUtils.blendARGB(
+                        panelColor,
+                        Color.argb((userAlpha * 0.35f + 42f).roundToInt().coerceIn(28, 160), 255, 255, 255),
+                        0.28f
+                    )
+                    orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                    colors = intArrayOf(topSheen, panelColor)
+                    setStroke(
+                        (1f * density).roundToInt().coerceAtLeast(1),
+                        Color.argb((38 + blurFrac * 42).roundToInt().coerceIn(32, 96), 255, 255, 255)
+                    )
                 } else {
-                    style.backgroundAlpha.coerceIn(0, 255)
-                }
-                val panelColor = when (effectiveAlpha) {
-                    0 -> Color.TRANSPARENT
-                    255 -> AirColorUtils.opaqueRgb(baseBg)
-                    else -> AirColorUtils.withAlpha(baseBg, effectiveAlpha)
-                }
-                setColor(panelColor)
-                if (effectiveAlpha > 0) {
-                    val strokeColor = if (blurFrac > 0f) {
-                        Color.argb((30 + blurFrac * 45).roundToInt().coerceIn(0, 80), 255, 255, 255)
-                    } else if (useAlbumPalette) {
-                        theme.overlayPanelOutline
+                    setColor(panelColor)
+                    if (userAlpha > 0) {
+                        val strokeColor = if (useAlbumPalette) theme.overlayPanelOutline
+                        else AirColorUtils.withAlpha(theme.overlayPanelOutline, userAlpha)
+                        setStroke((1f * density).roundToInt().coerceAtLeast(1), strokeColor)
                     } else {
-                        AirColorUtils.withAlpha(theme.overlayPanelOutline, effectiveAlpha)
+                        setStroke(0, Color.TRANSPARENT)
                     }
-                    setStroke((1f * density).roundToInt().coerceAtLeast(1), strokeColor)
-                } else {
-                    setStroke(0, Color.TRANSPARENT)
                 }
             }
         } else null
         val window = overlayDialog?.window
-        // When blur is 0% and solid, draw directly on frame.lyrics so window compositing never bleeds through.
-        val useWindowBackground = background != null && window != null && frame.layout.isAxisAligned && blurFrac > 0f
+        // Only attach background to window when frosted blur is active (alpha < 255 && blur > 0).
+        // When opacity is 100% (255) or blur is 0%, draw directly on frame.lyrics so it is 100% solid.
+        val useWindowBackground = background != null && window != null &&
+            frame.layout.isAxisAligned && blurFrac > 0f && userAlpha in 1..254
         frame.lyrics.background = if (useWindowBackground) null else background
         window?.setBackgroundDrawable(if (useWindowBackground) background else Color.TRANSPARENT.toDrawable())
     }
@@ -668,9 +676,13 @@ internal class FloatingLyricsWindow(
             val style = frame.style
             val pm = context.getSystemService(android.os.PowerManager::class.java)
             val screenInteractive = pm?.isInteractive ?: true
-            val radius = if (panelMode && !isVerticalStrip && screenInteractive && style.backgroundBlurPercent > 0) {
-                (dp(48) * style.backgroundBlurPercent.coerceIn(0, 100) / 100f)
-                    .roundToInt().coerceAtMost(150)
+            val userAlpha = style.backgroundAlpha.coerceIn(0, 255)
+            // Keep blur radius <= 36px so SurfaceFlinger produces smooth glass without grainy downsampling.
+            val radius = if (panelMode && !isVerticalStrip && screenInteractive &&
+                style.backgroundBlurPercent > 0 && userAlpha in 1..254
+            ) {
+                (12f * windowContext.resources.displayMetrics.density * style.backgroundBlurPercent.coerceIn(0, 100) / 100f)
+                    .roundToInt().coerceIn(4, 36)
             } else 0
             val axisAligned = frame.layout.isAxisAligned
             frame.setObliqueBlur(

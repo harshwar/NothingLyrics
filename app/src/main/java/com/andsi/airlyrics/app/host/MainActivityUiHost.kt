@@ -379,23 +379,26 @@ internal class MainActivityUiHost(
             dp((style.paddingVerticalDp * thumbnailScale).roundToInt())
         )
         val blurFrac = style.backgroundBlurPercent.coerceIn(0, 100) / 100f
-        val effectiveAlpha = if (blurFrac > 0f && style.backgroundAlpha > 0) {
-            val userFrac = style.backgroundAlpha.coerceIn(0, 255) / 255f
-            (minOf(userFrac, 1f - blurFrac * 0.72f) * 255f).roundToInt().coerceIn(28, 220)
-        } else {
-            style.backgroundAlpha.coerceIn(0, 255)
-        }
+        val userAlpha = style.backgroundAlpha.coerceIn(0, 255)
         background = if (style.backgroundEnabled) {
             GradientDrawable().apply {
                 cornerRadius = dp((style.cornerRadiusDp * thumbnailScale).roundToInt()).toFloat()
-                val fill = when (effectiveAlpha) {
+                val fill = when (userAlpha) {
                     0 -> Color.TRANSPARENT
                     255 -> AirColorUtils.opaqueRgb(style.backgroundColor)
-                    else -> AirColorUtils.withAlpha(style.backgroundColor, effectiveAlpha)
+                    else -> AirColorUtils.withAlpha(style.backgroundColor, userAlpha)
                 }
-                setColor(fill)
-                if (blurFrac > 0f && effectiveAlpha > 0) {
-                    setStroke(dp(1), Color.argb((30 + blurFrac * 45).roundToInt().coerceIn(0, 80), 255, 255, 255))
+                if (blurFrac > 0f && userAlpha in 1..254) {
+                    val topSheen = androidx.core.graphics.ColorUtils.blendARGB(
+                        fill,
+                        Color.argb((userAlpha * 0.35f + 42f).roundToInt().coerceIn(28, 160), 255, 255, 255),
+                        0.28f
+                    )
+                    orientation = GradientDrawable.Orientation.TOP_BOTTOM
+                    colors = intArrayOf(topSheen, fill)
+                    setStroke(dp(1), Color.argb((38 + blurFrac * 42).roundToInt().coerceIn(32, 96), 255, 255, 255))
+                } else {
+                    setColor(fill)
                 }
             }
         } else {

@@ -216,7 +216,12 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v3.1.1
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.1.2
+• Fixed Background Opacity at 100% being overridden when Blur > 0%; 100% opacity is now always 100% solid.
+• Fixed grainy/pixelated blur by capping SurfaceFlinger blur radius to <= 36px and adding a smooth iOS-style frosted sheen gradient + specular border.
+• Fixed FloatingController.notifyStyleChanged() so live style updates always reach FloatingLyricsService.
+
+v3.1.1
 • Fixed Background Blur slider not triggering background redraw in FloatingLyricsWindow and preview card glass/shadow parity.
 • Tuned iOS glassmorphism alpha curve so 100% blur lets blurred background shine through cleanly while 0% blur + 100% opacity stays solid.
 • Selecting a Skin Preset, Text Color, or Background Color now immediately disables album-colour override so custom choices apply live.
