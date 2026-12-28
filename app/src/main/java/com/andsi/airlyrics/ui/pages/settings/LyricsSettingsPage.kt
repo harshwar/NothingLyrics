@@ -186,6 +186,25 @@ private fun createRomanizationSettingsCard(activity: MainUiHost): View = with(ac
         ) { idx ->
             RomanizationSettingsStore.setIndicStyle(activity, styles[idx])
         })
+        addView(nothingChip(
+            host = activity,
+            text = "CLEAR ROMANIZED CACHE",
+            selected = false
+        ) {
+            val cleared = com.andsi.airlyrics.lyrics.romanization.RomanizedLyricsCacheStore.clearAll(activity)
+            android.widget.Toast.makeText(
+                activity,
+                if (cleared > 0) "Cleared $cleared cached romanized lyric files" else "Romanized lyrics cache is already empty",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }.apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(AirUiTokens.Space.Sm)
+            }
+        })
     }
 }
 

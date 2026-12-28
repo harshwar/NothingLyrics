@@ -1,6 +1,5 @@
 package com.andsi.airlyrics.lyrics.romanization
 
-import android.util.LruCache
 import java.security.MessageDigest
 import java.text.Normalizer
 
@@ -45,7 +44,12 @@ data class RomanizationResult(
 )
 
 object RomanizationEngine {
-    private val cache = LruCache<String, RomanizationResult>(512)
+    private val cache: MutableMap<String, RomanizationResult> =
+        java.util.Collections.synchronizedMap(object : LinkedHashMap<String, RomanizationResult>(512, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, RomanizationResult>?): Boolean {
+                return size > 512
+            }
+        })
 
     fun detectScript(text: String, languageHint: String? = null): RomanizationScript {
         var hasKana = false
@@ -103,49 +107,165 @@ object RomanizationEngine {
 
     fun romanize(text: String, options: RomanizationOptions = RomanizationOptions()): RomanizationResult {
         if (text.isBlank()) return RomanizationResult(text, RomanizationScript.LATIN)
-        val script = detectScript(text, options.languageHint)
+        val normalizedInput = normalizeMixedCyrillicLookalikes(text)
+        val script = detectScript(normalizedInput, options.languageHint)
         if (script == RomanizationScript.LATIN || script == RomanizationScript.OTHER) {
-            return RomanizationResult(text, script)
+            return RomanizationResult(normalizedInput, script)
         }
         val useNeural = options.useNeuralIndicXlit && IndicXlitEngine.isReady()
         val optHash = options.copy(allowNeuralInference = true).hashCode()
-        if (useNeural) {
-            val neuralKey = sha256("$text|$optHash|$script|neural")
-            cache.get(neuralKey)?.let { return it }
-        }
-        val rulesKey = sha256("$text|$optHash|$script|rules")
-        if (!useNeural) {
-            cache.get(rulesKey)?.let { return it }
-        }
-        val neuralResult = if (useNeural) {
-            IndicXlitEngine.transliterateLine(text, script, options.languageHint, options.allowNeuralInference)
-        } else null
-        val key = if (neuralResult != null) sha256("$text|$optHash|$script|neural") else rulesKey
-        cache.get(key)?.let { return it }
+        val modeTag = if (useNeural) "neural_v2" else "rules_v2"
+        val key = sha256("$normalizedInput|$optHash|$script|$modeTag")
+        synchronized(cache) { cache[key] }?.let { return it }
 
         val raw = when (script) {
-            RomanizationScript.KOREAN -> romanizeKorean(text)
-            RomanizationScript.JAPANESE -> romanizeJapanese(text, options.japaneseParticlesAsPronounced)
-            RomanizationScript.CYRILLIC -> romanizeCyrillic(text, options.russianStyle)
-            RomanizationScript.DEVANAGARI -> neuralResult ?: romanizeIndic(text, DEVANAGARI_SPEC, options.indicStyle)
-            RomanizationScript.GURMUKHI -> neuralResult ?: romanizeIndic(text, GURMUKHI_SPEC, options.indicStyle)
-            RomanizationScript.GUJARATI -> neuralResult ?: romanizeIndic(text, GUJARATI_SPEC, options.indicStyle)
-            RomanizationScript.BENGALI -> neuralResult ?: romanizeIndic(text, BENGALI_SPEC, options.indicStyle)
-            RomanizationScript.TAMIL -> neuralResult ?: romanizeIndic(text, TAMIL_SPEC, options.indicStyle)
-            RomanizationScript.TELUGU -> neuralResult ?: romanizeIndic(text, TELUGU_SPEC, options.indicStyle)
-            RomanizationScript.KANNADA -> neuralResult ?: romanizeIndic(text, KANNADA_SPEC, options.indicStyle)
-            RomanizationScript.MALAYALAM -> neuralResult ?: romanizeIndic(text, MALAYALAM_SPEC, options.indicStyle)
-            RomanizationScript.ODIA -> neuralResult ?: romanizeIndic(text, ODIA_SPEC, options.indicStyle)
-            RomanizationScript.URDU -> neuralResult ?: romanizeUrdu(text, options.indicStyle)
-            RomanizationScript.CHINESE -> romanizeChineseFallback(text)
-            else -> text
+            RomanizationScript.KOREAN -> romanizeKorean(normalizedInput)
+            RomanizationScript.JAPANESE -> romanizeJapanese(normalizedInput, options.japaneseParticlesAsPronounced)
+            RomanizationScript.CYRILLIC -> romanizeCyrillic(normalizedInput, options.russianStyle)
+            RomanizationScript.DEVANAGARI -> romanizeDevanagariMixedRuns(normalizedInput, options, useNeural)
+            RomanizationScript.GURMUKHI -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeIndic(normalizedInput, GURMUKHI_SPEC, options.indicStyle)
+            }
+            RomanizationScript.GUJARATI -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeIndic(normalizedInput, GUJARATI_SPEC, options.indicStyle)
+            }
+            RomanizationScript.BENGALI -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeIndic(normalizedInput, BENGALI_SPEC, options.indicStyle)
+            }
+            RomanizationScript.TAMIL -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeIndic(normalizedInput, TAMIL_SPEC, options.indicStyle)
+            }
+            RomanizationScript.TELUGU -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeIndic(normalizedInput, TELUGU_SPEC, options.indicStyle)
+            }
+            RomanizationScript.KANNADA -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeIndic(normalizedInput, KANNADA_SPEC, options.indicStyle)
+            }
+            RomanizationScript.MALAYALAM -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeIndic(normalizedInput, MALAYALAM_SPEC, options.indicStyle)
+            }
+            RomanizationScript.ODIA -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeIndic(normalizedInput, ODIA_SPEC, options.indicStyle)
+            }
+            RomanizationScript.URDU -> neuralOrFallback(normalizedInput, script, options) {
+                romanizeUrdu(normalizedInput, options.indicStyle)
+            }
+            RomanizationScript.CHINESE -> romanizeChineseFallback(normalizedInput)
+            else -> normalizedInput
         }
         val withDiacritics = if (options.diacritics) raw else stripDiacritics(raw)
         val formatted = applyCapitalization(withDiacritics, options.capitalization)
         val approx = script == RomanizationScript.CHINESE ||
             script == RomanizationScript.URDU ||
-            (script == RomanizationScript.JAPANESE && text.any { it.code in 0x4E00..0x9FFF })
-        return RomanizationResult(formatted, script, approximate = approx).also { cache.put(key, it) }
+            (script == RomanizationScript.JAPANESE && normalizedInput.any { it.code in 0x4E00..0x9FFF })
+        return RomanizationResult(formatted, script, approximate = approx).also {
+            synchronized(cache) { cache[key] = it }
+        }
+    }
+
+    private fun isDevanagariChar(ch: Char): Boolean {
+        val code = ch.code
+        return code in 0x0900..0x097F || code in 0xA8E0..0xA8FF
+    }
+
+    private fun normalizeMixedCyrillicLookalikes(text: String): String {
+        val hasLatinOrIndic = text.any { ch ->
+            ch in 'A'..'Z' || ch in 'a'..'z' || isDevanagariChar(ch)
+        }
+        val hasCyrillic = text.any { it.code in 0x0400..0x04FF }
+        if (!hasLatinOrIndic || !hasCyrillic) return text
+
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            sb.append(
+                when (ch) {
+                    '\u0430' -> 'a'; '\u0410' -> 'A'
+                    '\u0435' -> 'e'; '\u0415' -> 'E'
+                    '\u043E' -> 'o'; '\u041E' -> 'O'
+                    '\u0440' -> 'p'; '\u0420' -> 'P'
+                    '\u0441' -> 'c'; '\u0421' -> 'C'
+                    '\u0445' -> 'x'; '\u0425' -> 'X'
+                    '\u0456' -> 'i'; '\u0406' -> 'I'
+                    '\u043A' -> 'k'; '\u041A' -> 'K'
+                    '\u043C' -> 'm'; '\u041C' -> 'M'
+                    '\u0442' -> 't'; '\u0422' -> 'T'
+                    '\u0443' -> 'y'; '\u0423' -> 'Y'
+                    '\u041D' -> 'H'; '\u0412' -> 'B'
+                    '\u0405' -> 'S'; '\u0455' -> 's'
+                    '\u0408' -> 'J'; '\u0458' -> 'j'
+                    else -> ch
+                }
+            )
+        }
+        return sb.toString()
+    }
+
+    private val hindiCommonWords = mapOf(
+        "मैं" to "mein",
+        "में" to "mein",
+        "हूँ" to "hoon",
+        "हूं" to "hoon",
+        "है" to "hai",
+        "हैं" to "hain",
+        "नहीं" to "nahi",
+        "नही" to "nahi",
+        "क्या" to "kya",
+        "तू" to "tu",
+        "तुम" to "tum",
+        "हम" to "hum",
+        "और" to "aur",
+        "पर" to "par",
+        "को" to "ko",
+        "की" to "ki",
+        "का" to "ka",
+        "के" to "ke",
+        "से" to "se",
+        "भी" to "bhi",
+        "तो" to "to",
+        "ये" to "ye",
+        "वो" to "wo"
+    )
+
+    private fun romanizeDevanagariMixedRuns(
+        text: String,
+        options: RomanizationOptions,
+        useNeural: Boolean
+    ): String {
+        val sb = StringBuilder(text.length * 2)
+        var i = 0
+        while (i < text.length) {
+            if (!isDevanagariChar(text[i])) {
+                sb.append(text[i])
+                i++
+                continue
+            }
+            val start = i
+            while (i < text.length && isDevanagariChar(text[i])) i++
+            val token = text.substring(start, i)
+            val common = if (options.indicStyle == IndicStyle.CASUAL) hindiCommonWords[token] else null
+            if (common != null) {
+                sb.append(common)
+                continue
+            }
+            val neural = if (useNeural) {
+                IndicXlitEngine.transliterateLine(
+                    token,
+                    RomanizationScript.DEVANAGARI,
+                    options.languageHint,
+                    options.allowNeuralInference
+                )?.trim()?.takeIf { candidate ->
+                    candidate.isNotEmpty() &&
+                        candidate.length <= token.length * 4 + 4 &&
+                        candidate.none { isDevanagariChar(it) } &&
+                        !candidate.contains(' ')
+                }
+            } else null
+            val transliterated = neural ?: runCatching {
+                romanizeIndic(token, DEVANAGARI_SPEC, options.indicStyle)
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: token
+            sb.append(transliterated)
+        }
+        return sb.toString()
     }
 
     private inline fun neuralOrFallback(

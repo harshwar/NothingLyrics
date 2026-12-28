@@ -181,6 +181,19 @@ internal fun FloatingLyricsService.applyLyricsResult(
         )
         if (availability == ParsedLyricsAvailability.AVAILABLE) {
             markLyricsAvailable(media.playbackLyricsKey())
+            val appCtx = applicationContext
+            val songTitle = media.title
+            val songArtist = media.artist
+            kotlin.concurrent.thread(name = "romanized-cache-warm", isDaemon = true) {
+                runCatching {
+                    com.andsi.airlyrics.lyrics.romanization.RomanizedLyricsCacheStore.getOrGenerate(
+                        context = appCtx,
+                        title = songTitle,
+                        artist = songArtist,
+                        originalLrc = lineLrc
+                    )
+                }
+            }
         } else {
             markLyricsUnavailable(media.playbackLyricsKey())
         }

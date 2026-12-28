@@ -75,6 +75,7 @@ internal class FloatingLyricsRenderer(
     private val animationSpecProvider: () -> OverlayAnimationSpec = { OverlayAnimationSpec.fromPreset(OverlayPreset.SOFT) },
     private val romanizationSettingsProvider: () -> RomanizationSettings = { RomanizationSettings() },
     private val mediaMetaProvider: () -> String = { "" },
+    private val onPreLyricArtworkChanged: (visible: Boolean, leadMs: Long) -> Unit = { _, _ -> },
 ) {
     private val romanizationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var access: LyricsAccess? = null
@@ -164,9 +165,21 @@ internal class FloatingLyricsRenderer(
         view.updateSpicyPlayback(if (active) spicyClock else null, playbackClock.isPlaying)
     }
 
+    private fun firstLyricStartMs(): Long? {
+        val plainFirst = currentPlainLines.firstOrNull { it.hasTimedLyricText() }?.timeMs
+        val wbwFirst = currentWordByWordLines
+            .firstOrNull { it.startMs >= 0L && wordByWordOriginalText(it).isNotBlank() }
+            ?.startMs
+        return listOfNotNull(plainFirst, wbwFirst).minOrNull()
+    }
+
     internal fun nextSyncDelayMs(maxDelayMs: Long): Long {
         if (!playbackClock.isPlaying) return maxDelayMs
         val position = getEstimatedPositionMs()
+        val firstStart = firstLyricStartMs()
+        if (firstStart != null && position < firstStart - 200L) {
+            return ((firstStart - 200L) - position).coerceIn(1L, maxDelayMs)
+        }
         val index = LrcParser.findCurrentIndex(currentPlainLines, position) ?: -1
         val nextLineDelay = currentPlainLines.getOrNull(index + 1)?.let { it.timeMs - position } ?: maxDelayMs
         val nextInterludeDelay = interludeAtPosition(position)?.let {
@@ -180,6 +193,7 @@ internal class FloatingLyricsRenderer(
         wordAnimationTextCache.clear()
         introHoldUntilMs = 0L
         introHoldCard = null
+        onPreLyricArtworkChanged(false, 0L)
         (textViewProvider() as? FloatingLyricsTextView)?.updateSpicyPlayback(null, false)
         setLyricsAccess(null)
         clearTimeline()
@@ -203,6 +217,7 @@ internal class FloatingLyricsRenderer(
     fun showStyled(text: () -> CharSequence) {
         introHoldUntilMs = 0L
         introHoldCard = null
+        onPreLyricArtworkChanged(false, 0L)
         setLyricsAccess(null)
         clearTimeline()
         currentMessage = text
@@ -227,23 +242,24 @@ internal class FloatingLyricsRenderer(
             artist = artist,
             song = song
         )
+        onPreLyricArtworkChanged(true, Long.MAX_VALUE)
         setTextImmediately(cardBuilder())
     }
 
     fun isTrackIntroHoldActive(): Boolean {
-        val card = introHoldCard ?: return false
+        val firstStart = firstLyricStartMs()
+        if (firstStart != null) {
+            val pos = getEstimatedPositionMs()
+            if (pos < firstStart - 200L) {
+                return true
+            }
+            introHoldUntilMs = 0L
+            introHoldCard = null
+            return false
+        }
+        if (introHoldCard == null) return false
         val now = android.os.SystemClock.uptimeMillis()
         if (now < introHoldUntilMs) return true
-        val pos = getEstimatedPositionMs()
-        val firstTimeMs = when {
-            currentPlainLines.isNotEmpty() -> currentPlainLines.first().timeMs
-            currentWordByWordLines.isNotEmpty() -> currentWordByWordLines.first().startMs
-            else -> 0L
-        }
-        // If the first line is about to start shortly (within 6s of song start), hold until it arrives
-        if (firstTimeMs in (pos + 1L)..6000L && now < introHoldUntilMs + 4000L) {
-            return true
-        }
         introHoldUntilMs = 0L
         introHoldCard = null
         return false
@@ -285,8 +301,11 @@ internal class FloatingLyricsRenderer(
         rebuildPaceAnalyzer()
         prewarmRomanization()
         if (isTrackIntroHoldActive()) {
+            val leadMs = firstLyricStartMs()?.let { (it - getEstimatedPositionMs()).coerceAtLeast(1L) } ?: Long.MAX_VALUE
+            onPreLyricArtworkChanged(true, leadMs)
             introHoldCard?.let { setTextImmediately(it()) }
         } else {
+            onPreLyricArtworkChanged(false, 0L)
             publishBlackScreenLyrics()
             if (!renderInterlude(force = true)) setTextImmediately(renderAtCurrentPosition())
         }
@@ -296,6 +315,8 @@ internal class FloatingLyricsRenderer(
     fun tick() {
         if (expireIfNeeded()) return
         if (isTrackIntroHoldActive()) {
+            val leadMs = firstLyricStartMs()?.let { (it - getEstimatedPositionMs()).coerceAtLeast(1L) } ?: Long.MAX_VALUE
+            onPreLyricArtworkChanged(true, leadMs)
             introHoldCard?.let {
                 setTextImmediately(it())
                 com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.setLoading(
@@ -307,6 +328,7 @@ internal class FloatingLyricsRenderer(
             }
             return
         }
+        onPreLyricArtworkChanged(false, 0L)
         if (currentPlainLines.isEmpty() && currentWordByWordLines.isEmpty()) return
 
         publishBlackScreenLyrics()
@@ -482,9 +504,12 @@ internal class FloatingLyricsRenderer(
     fun refresh(preserveTextAnimation: Boolean = false) {
         if (!preserveTextAnimation) wordAnimationTextCache.clear()
         if (isTrackIntroHoldActive()) {
+            val leadMs = firstLyricStartMs()?.let { (it - getEstimatedPositionMs()).coerceAtLeast(1L) } ?: Long.MAX_VALUE
+            onPreLyricArtworkChanged(true, leadMs)
             introHoldCard?.let { setTextImmediately(it(), preserveTextAnimation) }
             return
         }
+        onPreLyricArtworkChanged(false, 0L)
         if (expireIfNeeded() || renderInterlude(force = true)) return
         val text = if (currentPlainLines.isEmpty() && currentWordByWordLines.isEmpty()) {
             currentMessage?.invoke() ?: return

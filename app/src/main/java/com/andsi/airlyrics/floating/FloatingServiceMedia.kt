@@ -281,6 +281,9 @@ private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMedia
                             uri = retryUri,
                             isDark = ThemeSettingsStore.isDark(this)
                         )
+                        if (renderer.isTrackIntroHoldActive()) {
+                            renderer.refresh(preserveTextAnimation = true)
+                        }
                     }
                 }
             }

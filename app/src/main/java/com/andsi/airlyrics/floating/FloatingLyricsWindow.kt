@@ -121,13 +121,28 @@ internal class FloatingLyricsWindow(
         dragInsetsRefreshPosted = false
         scheduleLayout(refreshArea = true)
     }
+    private var lastPreDrawRelayoutMs = 0L
+    private var consecutivePreDrawCancels = 0
     private val commitMeasuredSize = ViewTreeObserver.OnPreDrawListener {
         val frame = content ?: return@OnPreDrawListener true
         val current = geometry ?: return@OnPreDrawListener true
         val layoutParams = params ?: return@OnPreDrawListener true
         val width = frame.preferredWidth
         val height = frame.preferredHeight
-        if ((width == current.width) && (height == current.height)) return@OnPreDrawListener true
+        val dw = kotlin.math.abs(width - current.width)
+        val dh = kotlin.math.abs(height - current.height)
+        if (dw <= 2 && dh <= 2) {
+            consecutivePreDrawCancels = 0
+            return@OnPreDrawListener true
+        }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastPreDrawRelayoutMs < 48L && consecutivePreDrawCancels >= 2) {
+            // Break pre-draw cancel/relayout ping-pong loops; schedule async layout instead.
+            scheduleLayout(remap = false)
+            consecutivePreDrawCancels = 0
+            return@OnPreDrawListener true
+        }
+        lastPreDrawRelayoutMs = now
 
         // The current surface still has its old bounds. Let WindowManager resize it before drawing.
         runCatching {
@@ -137,7 +152,16 @@ internal class FloatingLyricsWindow(
             } else {
                 measureGeometry(frame, area)
             }
-            !updateGeometry(frame, layoutParams, next, remap = false)
+            val changed = updateGeometry(frame, layoutParams, next, remap = false)
+            if (changed) {
+                consecutivePreDrawCancels++
+                if (com.andsi.airlyrics.BuildConfig.DEBUG) {
+                    Log.d("FloatingRenderDiag", "preDraw resize ${current.width}x${current.height} -> ${next.width}x${next.height} (#$consecutivePreDrawCancels)")
+                }
+            } else {
+                consecutivePreDrawCancels = 0
+            }
+            !changed
         }.getOrElse {
             Log.w("FloatingLyricsWindow", "Unable to resize overlay", it)
             hideAfterFailure()
@@ -225,6 +249,10 @@ internal class FloatingLyricsWindow(
             text = this@FloatingLyricsWindow.context.getString(R.string.ui_waiting_for_media_message)
             includeFontPadding = false
         }
+        val artworkView = com.andsi.airlyrics.features.album_animation.AlbumArtworkAnimationView(windowContext).apply {
+            visibility = View.GONE
+            setCornerRadiusDp(12f)
+        }
 
         val layoutParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -246,7 +274,7 @@ internal class FloatingLyricsWindow(
             val strip = VerticalStripView(windowContext).apply {
                 visibility = if (isVerticalStrip) View.VISIBLE else View.GONE
             }
-            val frame = OverlayContent(view, strip, style)
+            val frame = OverlayContent(view, strip, artworkView, style)
             content = frame
             overlayDialog = dialog
             position = FloatingLyricsStyleStore.getRelativePosition(context)
@@ -518,6 +546,41 @@ internal class FloatingLyricsWindow(
         val threshold = touchSlop.toFloat()
         return abs(event.rawX - touchStartX) <= threshold &&
             abs(event.rawY - touchStartY) <= threshold
+    }
+
+    private var lastPreLyricTrackKey: String? = null
+    private var lastPreLyricArtworkId: Int = 0
+
+    fun setPreLyricArtwork(visible: Boolean, trackKey: String, bitmap: android.graphics.Bitmap?, leadMs: Long) {
+        val frame = content ?: return
+        val art = frame.artworkView
+        val shouldShow = visible && bitmap != null && !isVerticalStrip
+        if (!shouldShow) {
+            if (art.visibility != View.GONE || frame.lyrics.alpha != 1f) {
+                art.visibility = View.GONE
+                art.setArtwork(null)
+                frame.lyrics.alpha = 1f
+                lastPreLyricTrackKey = null
+                lastPreLyricArtworkId = 0
+                scheduleLayout(remap = false)
+            }
+            return
+        }
+        val bmpId = System.identityHashCode(bitmap)
+        if (art.visibility == View.VISIBLE &&
+            lastPreLyricTrackKey == trackKey &&
+            lastPreLyricArtworkId == bmpId
+        ) {
+            return
+        }
+        lastPreLyricTrackKey = trackKey
+        lastPreLyricArtworkId = bmpId
+        val theme = ThemeStateHolder.current()
+        art.setWavePalette(intArrayOf(theme.accent, theme.overlaySungWords, theme.overlayActiveLyric))
+        art.visibility = View.VISIBLE
+        frame.lyrics.alpha = 0f
+        art.setArtwork(bitmap, availableLeadMs = leadMs)
+        scheduleLayout(remap = false)
     }
 
     private fun applyStyle(frame: OverlayContent, style: FloatingLyricsStyle = FloatingLyricsStyleStore.getStyle(context)) {
@@ -1025,6 +1088,7 @@ internal class FloatingLyricsWindow(
     private class OverlayContent(
         val lyrics: FloatingLyricsTextView,
         val strip: VerticalStripView,
+        val artworkView: com.andsi.airlyrics.features.album_animation.AlbumArtworkAnimationView,
         var savedStyle: FloatingLyricsStyle,
     ) : RotatingContentLayout(lyrics) {
         var style = savedStyle
@@ -1042,6 +1106,7 @@ internal class FloatingLyricsWindow(
 
         init {
             addView(strip, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            addView(artworkView, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
             setWillNotDraw(false)
         }
 
@@ -1104,6 +1169,22 @@ internal class FloatingLyricsWindow(
                 return
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            if (artworkView.visibility == View.VISIBLE) {
+                val artSize = (56f * resources.displayMetrics.density).roundToInt()
+                artworkView.measure(
+                    MeasureSpec.makeMeasureSpec(artSize, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(artSize, MeasureSpec.EXACTLY)
+                )
+                val minW = artSize + lyrics.paddingLeft + lyrics.paddingRight
+                val minH = artSize + lyrics.paddingTop + lyrics.paddingBottom
+                val w = maxOf(preferredWidth, minW)
+                val h = maxOf(preferredHeight, minH)
+                if (w != preferredWidth || h != preferredHeight) {
+                    preferredWidth = w
+                    preferredHeight = h
+                    setMeasuredDimension(preferredWidth, preferredHeight)
+                }
+            }
             obliqueBlur?.measure(
                 MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
                 MeasureSpec.makeMeasureSpec(measuredHeight, MeasureSpec.EXACTLY)
@@ -1126,6 +1207,13 @@ internal class FloatingLyricsWindow(
                 return
             }
             super.onLayout(changed, left, top, right, bottom)
+            if (artworkView.visibility == View.VISIBLE) {
+                val aw = artworkView.measuredWidth
+                val ah = artworkView.measuredHeight
+                val ax = ((width - aw) / 2).coerceAtLeast(0)
+                val ay = ((height - ah) / 2).coerceAtLeast(0)
+                artworkView.layout(ax, ay, ax + aw, ay + ah)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
                 obliqueBlur?.let { blur ->
                     blur.layout(0, 0, width, height)

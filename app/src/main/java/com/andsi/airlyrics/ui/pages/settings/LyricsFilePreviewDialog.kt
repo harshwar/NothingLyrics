@@ -160,15 +160,16 @@ internal fun showLyricsFilePreviewDialog(
 
             val hasPlain = !plainText.isNullOrBlank()
             val hasWbw = !formattedWbw.isNullOrBlank()
+            var cachedRomanizedText: String? = null
+            var romanizingInFlight = false
+            // 0 = ORIGINAL, 1 = ROMANIZED, 2 = WBW
+            var currentMode = if (!hasPlain && hasWbw) 2 else 0
 
-            fun showMode(showWbw: Boolean) {
-                activePreviewText = if (showWbw) formattedWbw.orEmpty() else plainText.orEmpty()
-                contentView.text = activePreviewText.ifBlank { "No saved lyrics file found for this track." }
-                copyBtn.isEnabled = activePreviewText.isNotBlank()
-                copyBtn.alpha = if (copyBtn.isEnabled) 1f else 0.4f
-
+            fun updateMeta(mode: Int) {
                 val formatLabel = when {
-                    showWbw -> "WORD-BY-WORD (${wordLines.size} lines)"
+                    mode == 2 -> "WORD-BY-WORD (${wordLines.size} lines)"
+                    mode == 1 && hasPlain && Regex("\\[\\d{1,2}:\\d{2}").containsMatchIn(plainText!!) -> "ROMANIZED LRC"
+                    mode == 1 -> "ROMANIZED TEXT"
                     hasPlain && Regex("\\[\\d{1,2}:\\d{2}").containsMatchIn(plainText!!) -> "SYNCED LRC"
                     hasPlain -> "PLAIN TEXT"
                     else -> "EMPTY"
@@ -181,7 +182,63 @@ internal fun showLyricsFilePreviewDialog(
                 metaView.text = updatedMeta.joinToString("  •  ")
             }
 
-            if (hasPlain && hasWbw) {
+            fun showMode(mode: Int) {
+                currentMode = mode
+                updateMeta(mode)
+                when (mode) {
+                    2 -> {
+                        activePreviewText = formattedWbw.orEmpty()
+                        contentView.text = activePreviewText.ifBlank { "No saved lyrics file found for this track." }
+                        copyBtn.isEnabled = activePreviewText.isNotBlank()
+                        copyBtn.alpha = if (copyBtn.isEnabled) 1f else 0.4f
+                    }
+                    1 -> {
+                        val ready = cachedRomanizedText
+                        if (ready != null) {
+                            activePreviewText = ready
+                            contentView.text = ready.ifBlank { "No saved lyrics file found for this track." }
+                            copyBtn.isEnabled = ready.isNotBlank()
+                            copyBtn.alpha = if (copyBtn.isEnabled) 1f else 0.4f
+                        } else if (hasPlain && !romanizingInFlight) {
+                            romanizingInFlight = true
+                            activePreviewText = ""
+                            contentView.text = "Generating romanized lyrics..."
+                            copyBtn.isEnabled = false
+                            copyBtn.alpha = 0.4f
+                            val sourcePlain = plainText!!
+                            thread(start = true) {
+                                val generated = runCatching {
+                                    com.andsi.airlyrics.lyrics.romanization.RomanizedLyricsCacheStore.getOrGenerate(
+                                        context = activity,
+                                        title = songTitle,
+                                        artist = songArtist,
+                                        originalLrc = sourcePlain
+                                    ).romanizedLrc
+                                }.getOrDefault(sourcePlain)
+                                mainHandler.post {
+                                    romanizingInFlight = false
+                                    cachedRomanizedText = generated
+                                    if (hostActivity.isFinishing || hostActivity.isDestroyed || !dialog.isShowing) return@post
+                                    if (currentMode == 1) {
+                                        activePreviewText = generated
+                                        contentView.text = generated.ifBlank { "No saved lyrics file found for this track." }
+                                        copyBtn.isEnabled = generated.isNotBlank()
+                                        copyBtn.alpha = if (copyBtn.isEnabled) 1f else 0.4f
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        activePreviewText = plainText.orEmpty()
+                        contentView.text = activePreviewText.ifBlank { "No saved lyrics file found for this track." }
+                        copyBtn.isEnabled = activePreviewText.isNotBlank()
+                        copyBtn.alpha = if (copyBtn.isEnabled) 1f else 0.4f
+                    }
+                }
+            }
+
+            if (hasPlain) {
                 modeRow.visibility = View.VISIBLE
                 fun makeTab(label: String, selected: Boolean, onClick: () -> Unit): TextView {
                     return TextView(activity).apply {
@@ -198,25 +255,36 @@ internal fun showLyricsFilePreviewDialog(
                         setOnClickListener { onClick() }
                     }
                 }
-                lateinit var plainTab: TextView
-                lateinit var wbwTab: TextView
-                fun selectTab(wbw: Boolean) {
-                    plainTab.setTextColor(if (!wbw) colorAccent else colorTextMuted)
-                    (plainTab.background as? GradientDrawable)?.setStroke(dp(1), if (!wbw) colorAccent else colorStroke)
-                    wbwTab.setTextColor(if (wbw) colorAccent else colorTextMuted)
-                    (wbwTab.background as? GradientDrawable)?.setStroke(dp(1), if (wbw) colorAccent else colorStroke)
-                    showMode(wbw)
+                lateinit var origTab: TextView
+                lateinit var romTab: TextView
+                var wbwTab: TextView? = null
+                fun styleTab(tab: TextView, selected: Boolean) {
+                    tab.setTextColor(if (selected) colorAccent else colorTextMuted)
+                    (tab.background as? GradientDrawable)?.setStroke(dp(1), if (selected) colorAccent else colorStroke)
                 }
-                plainTab = makeTab("PLAIN LRC", true) { selectTab(false) }
-                wbwTab = makeTab("WORD-BY-WORD", false) { selectTab(true) }
-                modeRow.addView(plainTab, LinearLayout.LayoutParams(
+                fun selectTab(mode: Int) {
+                    styleTab(origTab, mode == 0)
+                    styleTab(romTab, mode == 1)
+                    wbwTab?.let { styleTab(it, mode == 2) }
+                    showMode(mode)
+                }
+                origTab = makeTab("ORIGINAL", true) { selectTab(0) }
+                romTab = makeTab("ROMANIZED", false) { selectTab(1) }
+                modeRow.addView(origTab, LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = dp(8) })
-                modeRow.addView(wbwTab)
-                showMode(false)
+                modeRow.addView(romTab, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = if (hasWbw) dp(8) else 0 })
+                if (hasWbw) {
+                    wbwTab = makeTab("WORD-BY-WORD", false) { selectTab(2) }
+                    modeRow.addView(wbwTab)
+                }
+                showMode(0)
             } else {
-                showMode(hasWbw && !hasPlain)
+                showMode(if (hasWbw) 2 else 0)
             }
         }
     }

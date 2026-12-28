@@ -120,6 +120,18 @@ open class FloatingLyricsService : Service() {
         },
         romanizationSettingsProvider = { RomanizationSettingsStore.getSettings(this) },
         mediaMetaProvider = { currentMedia.displayText },
+        onPreLyricArtworkChanged = { visible, leadMs ->
+            if (isWindowControllerReady()) {
+                val trackKey = if (currentMedia.isEmpty) "" else currentMedia.playbackLyricsKey().value
+                val artwork = com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.state.value.albumArt
+                windowController.setPreLyricArtwork(
+                    visible = visible,
+                    trackKey = trackKey,
+                    bitmap = artwork,
+                    leadMs = leadMs
+                )
+            }
+        },
     )
     private val overlayLayoutPrefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "anim_preset" || key == "overlay_animation_preset" || key == "interlude_style" ||
