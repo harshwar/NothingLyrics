@@ -216,7 +216,7 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v3.2
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.2.2
 • Fixed mixed Hindi-English romanization (only Devanagari runs are transliterated; English words, punctuation, and spacing are preserved verbatim, and Cyrillic lookalikes are normalized).
 • Added persistent Original + Romanized local lyrics cache (RomanizedLyricsCacheStore) with a Clear Romanized Cache action in Lyrics Settings and an Original / Romanized switch inside the Lyrics Preview dialog.
 • Fixed intermittent floating lyrics flickering with pre-draw size hysteresis and an async relayout loop-breaker.
