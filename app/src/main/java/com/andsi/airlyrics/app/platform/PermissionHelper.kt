@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationManagerCompat
@@ -59,6 +60,23 @@ internal object PermissionHelper {
         } else {
             openAppNotificationSettings(activity)
         }
+    }
+
+    fun hasAllFilesAccess(): Boolean {
+        return runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
+    }
+
+    fun requestAllFilesAccess(context: Context) {
+        val appIntent = Intent(
+            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            "package:${context.packageName}".toUri()
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(appIntent) }
+            .onFailure {
+                val fallback = Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                runCatching { context.startActivity(fallback) }
+            }
     }
 
     private fun needsPostNotificationsPermission(context: Context): Boolean {

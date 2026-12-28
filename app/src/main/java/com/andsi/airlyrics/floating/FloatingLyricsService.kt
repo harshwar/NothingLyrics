@@ -217,7 +217,7 @@ open class FloatingLyricsService : Service() {
     internal val mediaSnapshotGate = MediaSnapshotGate()
     internal var isBlackScreenLyricsActive = false
         private set
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    internal val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var audioModeListener: AudioManager.OnModeChangedListener? = null
     private val activityLifecycleCallbacks = object : Application.ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit

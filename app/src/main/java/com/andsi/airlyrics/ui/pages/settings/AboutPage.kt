@@ -216,7 +216,12 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v3.2.2
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.2.3
+• Fixed floating overlay album art delay & title jumping (reserves artwork slot immediately, decodes artwork URIs, and retries faster at 120ms/350ms).
+• Reduced pause/interruption auto-hide delay from 10s to 2.5s.
+• Added Persistent Lyrics Storage in Documents/NothingLyrics (when All Files Access is enabled in Permissions) so cached, romanized, and word-sync lyrics survive app uninstalls.
+
+v3.2.2
 • Fixed mixed Hindi-English romanization (only Devanagari runs are transliterated; English words, punctuation, and spacing are preserved verbatim, and Cyrillic lookalikes are normalized).
 • Added persistent Original + Romanized local lyrics cache (RomanizedLyricsCacheStore) with a Clear Romanized Cache action in Lyrics Settings and an Original / Romanized switch inside the Lyrics Preview dialog.
 • Fixed intermittent floating lyrics flickering with pre-draw size hysteresis and an async relayout loop-breaker.

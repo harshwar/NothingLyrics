@@ -41,7 +41,8 @@ internal object LyricsStoragePaths {
 
     fun fallbackLyricsDir(context: Context): File {
         val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
-        return File(baseDir, FALLBACK_LYRICS_DIR).apply { if (!exists()) mkdirs() }
+        val privateDir = File(baseDir, FALLBACK_LYRICS_DIR).apply { if (!exists()) mkdirs() }
+        return PersistentLyricsStorage.resolveDir(context, privateDir, "lyrics")
     }
 
     fun fallbackManagedLyricsDir(context: Context): File {

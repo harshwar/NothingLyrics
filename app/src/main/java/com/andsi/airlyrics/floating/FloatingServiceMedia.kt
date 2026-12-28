@@ -2,10 +2,13 @@ package com.andsi.airlyrics.floating
 
 import android.content.ComponentName
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.net.Uri
 import android.service.notification.NotificationListenerService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.SongIdentity
 import com.andsi.airlyrics.media.CurrentMediaReader
@@ -267,31 +270,34 @@ private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMedia
         albumArt = bitmap,
         song = media.toSongIdentity()
     )
-    if (bitmap == null && uri == null && !media.isEmpty) {
-        val expectedKey = "${media.sourcePackage}\u0000${media.title}\u0000${media.artist}"
-        syncHandler.postDelayed({
-            if (!currentMedia.isEmpty) {
-                val nowKey = "${currentMedia.sourcePackage}\u0000${currentMedia.title}\u0000${currentMedia.artist}"
-                if (nowKey == expectedKey) {
-                    val (retryBmp, retryUri) = readMediaArtwork(currentMedia.sourcePackage)
-                    if (retryBmp != null || retryUri != null) {
-                        com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updateArtwork(retryBmp)
-                        ColourEngineController.onMediaUpdated(
-                            context = this,
-                            trackKey = expectedKey,
-                            bitmap = retryBmp,
-                            uri = retryUri,
-                            isDark = ThemeSettingsStore.isDark(this)
-                        )
-                        if (renderer.isTrackIntroHoldActive()) {
-                            renderer.refresh(preserveTextAnimation = true)
-                        }
+    val trackKey = "${media.sourcePackage}\u0000${media.title}\u0000${media.artist}"
+    if (bitmap == null && !media.isEmpty) {
+        if (uri != null) {
+            serviceScope.launch(Dispatchers.IO) {
+                val decoded = runCatching {
+                    contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream)
+                }.getOrNull()
+                if (decoded != null) {
+                    syncHandler.post {
+                        deliverArtworkUpdate(trackKey, decoded, uri)
                     }
                 }
             }
-        }, 450L)
+        } else {
+            for (delayMs in longArrayOf(120L, 350L)) {
+                syncHandler.postDelayed({
+                    if (currentMedia.isEmpty) return@postDelayed
+                    val nowKey = "${currentMedia.sourcePackage}\u0000${currentMedia.title}\u0000${currentMedia.artist}"
+                    if (nowKey != trackKey) return@postDelayed
+                    if (com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.state.value.albumArt != null) return@postDelayed
+                    val (retryBmp, retryUri) = readMediaArtwork(currentMedia.sourcePackage)
+                    if (retryBmp != null || retryUri != null) {
+                        deliverArtworkUpdate(trackKey, retryBmp, retryUri)
+                    }
+                }, delayMs)
+            }
+        }
     }
-    val trackKey = "${media.sourcePackage}\u0000${media.title}\u0000${media.artist}"
     ColourEngineController.onMediaUpdated(
         context = this,
         trackKey = trackKey,
@@ -299,6 +305,27 @@ private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMedia
         uri = uri,
         isDark = ThemeSettingsStore.isDark(this)
     )
+}
+
+private fun FloatingLyricsService.deliverArtworkUpdate(
+    expectedKey: String,
+    bitmap: Bitmap?,
+    uri: Uri?
+) {
+    if (currentMedia.isEmpty) return
+    val nowKey = "${currentMedia.sourcePackage}\u0000${currentMedia.title}\u0000${currentMedia.artist}"
+    if (nowKey != expectedKey) return
+    com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updateArtwork(bitmap)
+    ColourEngineController.onMediaUpdated(
+        context = this,
+        trackKey = expectedKey,
+        bitmap = bitmap,
+        uri = uri,
+        isDark = ThemeSettingsStore.isDark(this)
+    )
+    if (renderer.isTrackIntroHoldActive()) {
+        renderer.tick()
+    }
 }
 
 private fun FloatingLyricsService.readMediaArtwork(packageName: String): Pair<Bitmap?, Uri?> {

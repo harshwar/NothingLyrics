@@ -2,6 +2,7 @@ package com.andsi.airlyrics.lyrics.romanization
 
 import android.content.Context
 import android.util.AtomicFile
+import com.andsi.airlyrics.lyrics.storage.PersistentLyricsStorage
 import com.andsi.airlyrics.settings.store.RomanizationEngineMode
 import com.andsi.airlyrics.settings.store.RomanizationSettingsStore
 import org.json.JSONObject
@@ -31,8 +32,10 @@ internal object RomanizedLyricsCacheStore {
     private val memoryCache = ConcurrentHashMap<String, CachedRomanizedLyrics>()
     private val lrcTagRegex = Regex("^(\\[\\d{1,3}:\\d{2}(?:\\.\\d{1,3})?\\])(.*)$")
 
-    private fun dir(context: Context): File =
-        File(context.applicationContext.filesDir, DIR_NAME).apply { mkdirs() }
+    private fun dir(context: Context): File {
+        val privateDir = File(context.applicationContext.filesDir, DIR_NAME).apply { mkdirs() }
+        return PersistentLyricsStorage.resolveDir(context, privateDir, "romanized_cache")
+    }
 
     fun normalizeTrackKey(title: String, artist: String): String =
         "${title.trim().lowercase(Locale.ROOT)}|${artist.trim().lowercase(Locale.ROOT)}"

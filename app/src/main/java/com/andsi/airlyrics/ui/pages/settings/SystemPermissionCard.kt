@@ -64,7 +64,17 @@ internal fun MainUiHost.systemPermissionCard(): View {
             openSettings = uiActions.openNotificationListenerSettings
         )
     )
+    val allFilesGranted = com.andsi.airlyrics.app.platform.PermissionHelper.hasAllFilesAccess()
     val optionalEntries = listOf(
+        PermissionEntry(
+            title = "Persistent Lyrics Storage",
+            description = "Keep downloaded, romanized, and word-sync lyrics in Documents/NothingLyrics across uninstalls",
+            status = getString(if (allFilesGranted) R.string.ui_on else R.string.ui_off),
+            granted = allFilesGranted,
+            openSettings = {
+                com.andsi.airlyrics.app.platform.PermissionHelper.requestAllFilesAccess(host)
+            }
+        ),
         PermissionEntry(
             title = getString(R.string.ui_notify),
             description = getString(R.string.ui_notifications_description),

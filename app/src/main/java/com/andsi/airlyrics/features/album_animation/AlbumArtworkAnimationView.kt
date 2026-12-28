@@ -85,7 +85,11 @@ internal class AlbumArtworkAnimationView(context: Context) : View(context) {
             if (shouldContinue) {
                 wavePhase = ((now % 12_000L) / 12_000f) * (2f * PI.toFloat())
                 invalidate()
-                postOnAnimationDelayed(this, 33L)
+                if (isAnimating) {
+                    postOnAnimation(this)
+                } else {
+                    postOnAnimationDelayed(this, 33L)
+                }
             }
         }
     }

@@ -138,5 +138,5 @@ internal class FloatingAutoHideState(private val uptimeMillis: () -> Long) {
     }
 }
 
-internal const val AUTO_HIDE_WHEN_PAUSED_DELAY_MS = 10_000L
+internal const val AUTO_HIDE_WHEN_PAUSED_DELAY_MS = 2_500L
 internal const val AUTO_HIDE_WHEN_LYRICS_UNAVAILABLE_DELAY_MS = 3_000L

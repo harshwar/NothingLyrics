@@ -2,6 +2,7 @@ package com.andsi.airlyrics.features.word_sync
 
 import android.content.Context
 import android.util.AtomicFile
+import com.andsi.airlyrics.lyrics.storage.PersistentLyricsStorage
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -13,8 +14,10 @@ internal object WordSyncRepository : WordSyncShareProvider {
     private const val DIR_NAME = "word_sync"
     private val cache = ConcurrentHashMap<String, WordSyncDocument>()
 
-    private fun dir(context: Context): File =
-        File(context.applicationContext.filesDir, DIR_NAME).apply { mkdirs() }
+    private fun dir(context: Context): File {
+        val privateDir = File(context.applicationContext.filesDir, DIR_NAME).apply { mkdirs() }
+        return PersistentLyricsStorage.resolveDir(context, privateDir, "word_sync")
+    }
 
     private fun fileFor(context: Context, trackKey: String): File {
         val digest = MessageDigest.getInstance("SHA-256")

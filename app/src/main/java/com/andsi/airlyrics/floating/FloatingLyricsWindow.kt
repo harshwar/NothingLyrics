@@ -554,14 +554,28 @@ internal class FloatingLyricsWindow(
     fun setPreLyricArtwork(visible: Boolean, trackKey: String, bitmap: android.graphics.Bitmap?, leadMs: Long) {
         val frame = content ?: return
         val art = frame.artworkView
-        val shouldShow = visible && bitmap != null && !isVerticalStrip
-        if (!shouldShow) {
-            if (art.visibility != View.GONE) {
+        val reserveSlot = visible && !isVerticalStrip
+        if (!reserveSlot) {
+            if (art.visibility != View.GONE || frame.reservePreLyricArtworkSlot) {
+                frame.reservePreLyricArtworkSlot = false
                 art.visibility = View.GONE
                 art.setArtwork(null)
                 frame.lyrics.alpha = 1f
                 frame.syncArtworkPadding(dp(frame.layout.paddingHorizontalDp), dp(frame.layout.paddingVerticalDp), frame.style.gravity)
                 lastPreLyricTrackKey = null
+                lastPreLyricArtworkId = 0
+                scheduleLayout(remap = false)
+            }
+            return
+        }
+        frame.reservePreLyricArtworkSlot = true
+        if (bitmap == null) {
+            if (art.visibility != View.INVISIBLE) {
+                art.visibility = View.INVISIBLE
+                art.setArtwork(null)
+                frame.lyrics.alpha = 1f
+                frame.syncArtworkPadding(dp(frame.layout.paddingHorizontalDp), dp(frame.layout.paddingVerticalDp), frame.style.gravity)
+                lastPreLyricTrackKey = trackKey
                 lastPreLyricArtworkId = 0
                 scheduleLayout(remap = false)
             }
@@ -1096,6 +1110,7 @@ internal class FloatingLyricsWindow(
         var style = savedStyle
         var layout = style.layout
         var isVerticalStrip = false
+        var reservePreLyricArtworkSlot = false
         private var grabActiveOutline = false
         private var editActiveOutline = false
         private val outlineRect = RectF()
@@ -1165,7 +1180,7 @@ internal class FloatingLyricsWindow(
             basePaddingH = horizontal
             basePaddingV = vertical
             val density = resources.displayMetrics.density
-            if (!isVerticalStrip && artworkView.visibility == View.VISIBLE) {
+            if (!isVerticalStrip && (artworkView.visibility == View.VISIBLE || reservePreLyricArtworkSlot)) {
                 val artSize = (56f * density).roundToInt()
                 val gap = (12f * density).roundToInt()
                 lyrics.setPadding(horizontal + artSize + gap, vertical, horizontal, vertical)
@@ -1193,7 +1208,7 @@ internal class FloatingLyricsWindow(
                 return
             }
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            if (artworkView.visibility == View.VISIBLE) {
+            if (artworkView.visibility == View.VISIBLE || reservePreLyricArtworkSlot) {
                 val artSize = (56f * resources.displayMetrics.density).roundToInt()
                 artworkView.measure(
                     MeasureSpec.makeMeasureSpec(artSize, MeasureSpec.EXACTLY),
@@ -1231,7 +1246,7 @@ internal class FloatingLyricsWindow(
                 return
             }
             super.onLayout(changed, left, top, right, bottom)
-            if (artworkView.visibility == View.VISIBLE) {
+            if (artworkView.visibility == View.VISIBLE || reservePreLyricArtworkSlot) {
                 val aw = artworkView.measuredWidth
                 val ah = artworkView.measuredHeight
                 val ax = (lyrics.left + basePaddingH).coerceIn(0, (width - aw).coerceAtLeast(0))
