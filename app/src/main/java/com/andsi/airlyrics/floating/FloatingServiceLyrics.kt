@@ -133,7 +133,9 @@ internal fun FloatingLyricsService.loadLyricsForSong(
         showManualLyricsSearch(media.toSongIdentity())
         return
     }
-    showTrackLoadingCard(media)
+    if (!renderer.isTrackIntroHoldActive()) {
+        showTrackLoadingCard(media)
+    }
     markLyricsLoading(media.playbackLyricsKey())
 
     lyricsLookupRunner.submit(
@@ -215,19 +217,10 @@ internal fun FloatingLyricsService.applyLyricsResult(
 internal fun FloatingLyricsService.showTrackLoadingCard(media: CurrentMediaInfo, holdMinMs: Long = 0L) {
     val song = media.toSongIdentity()
     val cardBuilder: () -> CharSequence = {
-        val art = BlackScreenLyricsBus.state.value.albumArt
         val theme = ThemeStateHolder.current()
-        val density = resources.displayMetrics.density
         val titleText = media.title.ifBlank { media.displayText }
         val artistText = media.artist.trim()
         SpannableStringBuilder().apply {
-            if (art != null && !art.isRecycled) {
-                val sizePx = (40 * density).toInt().coerceAtLeast(32)
-                val drawable = cachedTrackArtDrawable(resources, art, sizePx, 8f * density)
-                append(" ")
-                setSpan(ImageSpan(drawable, ImageSpan.ALIGN_CENTER), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                append("  ")
-            }
             val titleStart = length
             append(titleText)
             setSpan(StyleSpan(Typeface.BOLD), titleStart, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)

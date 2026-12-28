@@ -556,10 +556,11 @@ internal class FloatingLyricsWindow(
         val art = frame.artworkView
         val shouldShow = visible && bitmap != null && !isVerticalStrip
         if (!shouldShow) {
-            if (art.visibility != View.GONE || frame.lyrics.alpha != 1f) {
+            if (art.visibility != View.GONE) {
                 art.visibility = View.GONE
                 art.setArtwork(null)
                 frame.lyrics.alpha = 1f
+                frame.syncArtworkPadding(dp(frame.layout.paddingHorizontalDp), dp(frame.layout.paddingVerticalDp), frame.style.gravity)
                 lastPreLyricTrackKey = null
                 lastPreLyricArtworkId = 0
                 scheduleLayout(remap = false)
@@ -578,7 +579,8 @@ internal class FloatingLyricsWindow(
         val theme = ThemeStateHolder.current()
         art.setWavePalette(intArrayOf(theme.accent, theme.overlaySungWords, theme.overlayActiveLyric))
         art.visibility = View.VISIBLE
-        frame.lyrics.alpha = 0f
+        frame.lyrics.alpha = 1f
+        frame.syncArtworkPadding(dp(frame.layout.paddingHorizontalDp), dp(frame.layout.paddingVerticalDp), frame.style.gravity)
         art.setArtwork(bitmap, availableLeadMs = leadMs)
         scheduleLayout(remap = false)
     }
@@ -673,7 +675,7 @@ internal class FloatingLyricsWindow(
         }
         val horizontal = if (isVerticalStrip) 0 else dp(layout.paddingHorizontalDp)
         val vertical = if (isVerticalStrip) 0 else dp(layout.paddingVerticalDp)
-        frame.lyrics.setPadding(horizontal, vertical, horizontal, vertical)
+        frame.syncArtworkPadding(horizontal, vertical, frame.style.gravity)
     }
 
     private fun applyBackground(frame: OverlayContent, panelMode: Boolean = frame.style.backgroundEnabled) {
@@ -1156,6 +1158,28 @@ internal class FloatingLyricsWindow(
             blur.setEffect(radius, cornerRadius)
         }
 
+        var basePaddingH = 0
+        var basePaddingV = 0
+
+        fun syncArtworkPadding(horizontal: Int, vertical: Int, defaultGravity: Int) {
+            basePaddingH = horizontal
+            basePaddingV = vertical
+            val density = resources.displayMetrics.density
+            if (!isVerticalStrip && artworkView.visibility == View.VISIBLE) {
+                val artSize = (56f * density).roundToInt()
+                val gap = (12f * density).roundToInt()
+                lyrics.setPadding(horizontal + artSize + gap, vertical, horizontal, vertical)
+                lyrics.minHeight = artSize + vertical * 2
+                lyrics.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                lyrics.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
+            } else {
+                lyrics.setPadding(horizontal, vertical, horizontal, vertical)
+                lyrics.minHeight = 0
+                lyrics.gravity = defaultGravity
+                lyrics.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
+            }
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             if (isVerticalStrip) {
                 strip.measure(widthMeasureSpec, heightMeasureSpec)
@@ -1175,8 +1199,8 @@ internal class FloatingLyricsWindow(
                     MeasureSpec.makeMeasureSpec(artSize, MeasureSpec.EXACTLY),
                     MeasureSpec.makeMeasureSpec(artSize, MeasureSpec.EXACTLY)
                 )
-                val minW = artSize + lyrics.paddingLeft + lyrics.paddingRight
-                val minH = artSize + lyrics.paddingTop + lyrics.paddingBottom
+                val minW = artSize + basePaddingH * 2
+                val minH = artSize + basePaddingV * 2
                 val w = maxOf(preferredWidth, minW)
                 val h = maxOf(preferredHeight, minH)
                 if (w != preferredWidth || h != preferredHeight) {
@@ -1210,7 +1234,7 @@ internal class FloatingLyricsWindow(
             if (artworkView.visibility == View.VISIBLE) {
                 val aw = artworkView.measuredWidth
                 val ah = artworkView.measuredHeight
-                val ax = ((width - aw) / 2).coerceAtLeast(0)
+                val ax = (lyrics.left + basePaddingH).coerceIn(0, (width - aw).coerceAtLeast(0))
                 val ay = ((height - ah) / 2).coerceAtLeast(0)
                 artworkView.layout(ax, ay, ax + aw, ay + ah)
             }

@@ -317,15 +317,6 @@ internal class FloatingLyricsRenderer(
         if (isTrackIntroHoldActive()) {
             val leadMs = firstLyricStartMs()?.let { (it - getEstimatedPositionMs()).coerceAtLeast(1L) } ?: Long.MAX_VALUE
             onPreLyricArtworkChanged(true, leadMs)
-            introHoldCard?.let {
-                setTextImmediately(it())
-                com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.setLoading(
-                    loading = true,
-                    title = introTitle,
-                    artist = introArtist,
-                    song = introSong
-                )
-            }
             return
         }
         onPreLyricArtworkChanged(false, 0L)

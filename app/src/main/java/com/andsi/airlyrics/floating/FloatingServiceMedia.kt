@@ -86,8 +86,14 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
     val restartedSameSong = wasSameSong &&
         (media.positionMs + 2500L < prevEstimatedPos || (prevEstimatedPos > 2500L && media.positionMs < 2500L))
     val manualRestart = com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.consumeManualRestartPending()
+    currentMedia = media
+    playbackClock.update(media.positionMs, media.isPlaying)
+    com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updatePlaying(media.isPlaying)
+    updateColourEngineForMedia(media)
     if (!wasSameSong || restartedSameSong || manualRestart) {
-        playbackClock.reset()
+        if (!restartedSameSong && !manualRestart) {
+            playbackClock.reset()
+        }
         showTrackLoadingCard(media, holdMinMs = 2000L)
         syncHandler.removeCallbacksAndMessages(INTRO_HOLD_TOKEN)
         syncHandler.postAtTime({
@@ -95,10 +101,6 @@ internal fun FloatingLyricsService.applyCurrentMediaInfo(media: CurrentMediaInfo
             scheduleNextLyricsSync()
         }, INTRO_HOLD_TOKEN, android.os.SystemClock.uptimeMillis() + 2050L)
     }
-    currentMedia = media
-    playbackClock.update(media.positionMs, media.isPlaying)
-    com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updatePlaying(media.isPlaying)
-    updateColourEngineForMedia(media)
 
     syncHandler.removeCallbacks(mediaRestoreRunnable)
     mediaRestoreAttempt = 0
