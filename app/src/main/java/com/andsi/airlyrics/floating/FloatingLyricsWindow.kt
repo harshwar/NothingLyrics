@@ -554,8 +554,8 @@ internal class FloatingLyricsWindow(
     fun setPreLyricArtwork(visible: Boolean, trackKey: String, bitmap: android.graphics.Bitmap?, leadMs: Long) {
         val frame = content ?: return
         val art = frame.artworkView
-        val reserveSlot = visible && !isVerticalStrip
-        if (!reserveSlot) {
+        val shouldShow = visible && bitmap != null && !isVerticalStrip
+        if (!shouldShow) {
             if (art.visibility != View.GONE || frame.reservePreLyricArtworkSlot) {
                 frame.reservePreLyricArtworkSlot = false
                 art.visibility = View.GONE
@@ -569,18 +569,6 @@ internal class FloatingLyricsWindow(
             return
         }
         frame.reservePreLyricArtworkSlot = true
-        if (bitmap == null) {
-            if (art.visibility != View.INVISIBLE) {
-                art.visibility = View.INVISIBLE
-                art.setArtwork(null)
-                frame.lyrics.alpha = 1f
-                frame.syncArtworkPadding(dp(frame.layout.paddingHorizontalDp), dp(frame.layout.paddingVerticalDp), frame.style.gravity)
-                lastPreLyricTrackKey = trackKey
-                lastPreLyricArtworkId = 0
-                scheduleLayout(remap = false)
-            }
-            return
-        }
         val bmpId = System.identityHashCode(bitmap)
         if (art.visibility == View.VISIBLE &&
             lastPreLyricTrackKey == trackKey &&
@@ -627,7 +615,7 @@ internal class FloatingLyricsWindow(
         if (force || previous?.textColor != style.textColor || view.currentTextColor != activeTextColor) {
             view.setTextColor(activeTextColor)
         }
-        if (previous?.gravity != style.gravity) {
+        if (previous?.gravity != style.gravity && (isVerticalStrip || frame.artworkView.visibility != View.VISIBLE)) {
             view.gravity = style.gravity
             view.textAlignment = View.TEXT_ALIGNMENT_GRAVITY
         }

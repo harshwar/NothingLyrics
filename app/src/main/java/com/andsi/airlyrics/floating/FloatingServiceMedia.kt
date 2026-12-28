@@ -9,6 +9,7 @@ import android.net.Uri
 import android.service.notification.NotificationListenerService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import java.net.URL
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.SongIdentity
 import com.andsi.airlyrics.media.AlbumArtCacheStore
@@ -280,37 +281,49 @@ private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMedia
         if (uri != null) {
             serviceScope.launch(Dispatchers.IO) {
                 val decoded = runCatching {
-                    contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream)
+                    val scheme = uri.scheme?.lowercase()
+                    if (scheme == "http" || scheme == "https") {
+                        URL(uri.toString()).openStream().use(BitmapFactory::decodeStream)
+                    } else {
+                        contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream)
+                    }
                 }.getOrNull()
                 if (decoded != null) {
-                    AlbumArtCacheStore.putAsync(this@updateColourEngineForMedia, media.album, media.title, media.artist, decoded, serviceScope)
+                    AlbumArtCacheStore.putAsync(
+                        this@updateColourEngineForMedia,
+                        media.album,
+                        media.title,
+                        media.artist,
+                        decoded,
+                        serviceScope
+                    )
                     syncHandler.post {
                         deliverArtworkUpdate(trackKey, decoded, uri)
                     }
                 }
             }
-        } else {
-            for (delayMs in longArrayOf(120L, 350L)) {
-                syncHandler.postDelayed({
-                    if (currentMedia.isEmpty) return@postDelayed
-                    val nowKey = "${currentMedia.sourcePackage}\u0000${currentMedia.title}\u0000${currentMedia.artist}"
-                    if (nowKey != trackKey) return@postDelayed
-                    val (retryBmp, retryUri) = readMediaArtwork(currentMedia.sourcePackage)
-                    if (retryBmp != null) {
-                        AlbumArtCacheStore.putAsync(
-                            this,
-                            currentMedia.album,
-                            currentMedia.title,
-                            currentMedia.artist,
-                            retryBmp,
-                            serviceScope
-                        )
-                    }
-                    if (retryBmp != null || retryUri != null) {
-                        deliverArtworkUpdate(trackKey, retryBmp, retryUri)
-                    }
-                }, delayMs)
-            }
+        }
+        for (delayMs in longArrayOf(120L, 350L, 700L)) {
+            syncHandler.postDelayed({
+                if (currentMedia.isEmpty) return@postDelayed
+                val nowKey = "${currentMedia.sourcePackage}\u0000${currentMedia.title}\u0000${currentMedia.artist}"
+                if (nowKey != trackKey) return@postDelayed
+                if (com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.state.value.albumArt != null) return@postDelayed
+                val (retryBmp, retryUri) = readMediaArtwork(currentMedia.sourcePackage)
+                if (retryBmp != null) {
+                    AlbumArtCacheStore.putAsync(
+                        this,
+                        currentMedia.album,
+                        currentMedia.title,
+                        currentMedia.artist,
+                        retryBmp,
+                        serviceScope
+                    )
+                }
+                if (retryBmp != null || retryUri != null) {
+                    deliverArtworkUpdate(trackKey, retryBmp, retryUri)
+                }
+            }, delayMs)
         }
     }
     ColourEngineController.onMediaUpdated(

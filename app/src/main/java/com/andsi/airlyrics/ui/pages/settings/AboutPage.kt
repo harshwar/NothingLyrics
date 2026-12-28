@@ -216,7 +216,11 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v3.2.4
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.2.5
+• Fixed missing/delayed album art by retrying MediaMetadata (120/350/700ms) even when an art URI is present and supporting https:// artwork URIs.
+• Stopped floating overlay title from glitching between center and left when album art is unavailable or theme colors update.
+
+v3.2.4
 • Bundled 15 new fonts: VT323, Oxanium, Audiowide, Silkscreen, DotGothic16, Tiny5, Handjet, Sixtyfour, Nabla, Jacquard 12, Coral Pixels, Monoton, Blaka, Bungee Shade, and Honk.
 • Added compressed 512px WebP (85% quality) album art disk + memory LRU cache (50 MB / 1,000 covers, keyed by album|artist) for instant album art display on repeat/skip.
 
