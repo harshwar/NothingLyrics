@@ -216,7 +216,11 @@ private fun MainUiHost.githubIconButton(activity: MainUiHost): View {
     }
 }
 
-private const val WHATS_NEW_SINCE_V2_TEXT = """v3.2.3
+private const val WHATS_NEW_SINCE_V2_TEXT = """v3.2.4
+• Bundled 15 new fonts: VT323, Oxanium, Audiowide, Silkscreen, DotGothic16, Tiny5, Handjet, Sixtyfour, Nabla, Jacquard 12, Coral Pixels, Monoton, Blaka, Bungee Shade, and Honk.
+• Added compressed 512px WebP (85% quality) album art disk + memory LRU cache (50 MB / 1,000 covers, keyed by album|artist) for instant album art display on repeat/skip.
+
+v3.2.3
 • Fixed floating overlay album art delay & title jumping (reserves artwork slot immediately, decodes artwork URIs, and retries faster at 120ms/350ms).
 • Reduced pause/interruption auto-hide delay from 10s to 2.5s.
 • Added Persistent Lyrics Storage in Documents/NothingLyrics (when All Files Access is enabled in Permissions) so cached, romanized, and word-sync lyrics survive app uninstalls.

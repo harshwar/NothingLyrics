@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import com.andsi.airlyrics.R
 import com.andsi.airlyrics.core.model.SongIdentity
+import com.andsi.airlyrics.media.AlbumArtCacheStore
 import com.andsi.airlyrics.media.CurrentMediaReader
 import com.andsi.airlyrics.media.MediaNotificationListenerService
 import com.andsi.airlyrics.media.MediaSourceStore
@@ -263,7 +264,11 @@ internal fun FloatingLyricsService.syncSelectedMediaSource() {
 }
 
 private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMediaInfo) {
-    val (bitmap, uri) = readMediaArtwork(media.sourcePackage)
+    val (rawBitmap, uri) = readMediaArtwork(media.sourcePackage)
+    val bitmap = rawBitmap ?: AlbumArtCacheStore.get(this, media.album, media.title, media.artist)
+    if (rawBitmap != null) {
+        AlbumArtCacheStore.putAsync(this, media.album, media.title, media.artist, rawBitmap, serviceScope)
+    }
     com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.updateTrack(
         title = media.title,
         artist = media.artist,
@@ -271,13 +276,14 @@ private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMedia
         song = media.toSongIdentity()
     )
     val trackKey = "${media.sourcePackage}\u0000${media.title}\u0000${media.artist}"
-    if (bitmap == null && !media.isEmpty) {
+    if (rawBitmap == null && !media.isEmpty) {
         if (uri != null) {
             serviceScope.launch(Dispatchers.IO) {
                 val decoded = runCatching {
                     contentResolver.openInputStream(uri)?.use(BitmapFactory::decodeStream)
                 }.getOrNull()
                 if (decoded != null) {
+                    AlbumArtCacheStore.putAsync(this@updateColourEngineForMedia, media.album, media.title, media.artist, decoded, serviceScope)
                     syncHandler.post {
                         deliverArtworkUpdate(trackKey, decoded, uri)
                     }
@@ -289,8 +295,17 @@ private fun FloatingLyricsService.updateColourEngineForMedia(media: CurrentMedia
                     if (currentMedia.isEmpty) return@postDelayed
                     val nowKey = "${currentMedia.sourcePackage}\u0000${currentMedia.title}\u0000${currentMedia.artist}"
                     if (nowKey != trackKey) return@postDelayed
-                    if (com.andsi.airlyrics.ui.blackscreen.BlackScreenLyricsBus.state.value.albumArt != null) return@postDelayed
                     val (retryBmp, retryUri) = readMediaArtwork(currentMedia.sourcePackage)
+                    if (retryBmp != null) {
+                        AlbumArtCacheStore.putAsync(
+                            this,
+                            currentMedia.album,
+                            currentMedia.title,
+                            currentMedia.artist,
+                            retryBmp,
+                            serviceScope
+                        )
+                    }
                     if (retryBmp != null || retryUri != null) {
                         deliverArtworkUpdate(trackKey, retryBmp, retryUri)
                     }

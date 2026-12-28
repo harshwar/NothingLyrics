@@ -69,7 +69,22 @@ object FloatingLyricsFontStore {
         BundledFontSpec("bundled_geist_sans", "Geist Sans", R.font.geist_sans),
         BundledFontSpec("bundled_doto", "Doto (Nothing Matrix)", R.font.doto),
         BundledFontSpec("bundled_space_mono", "Space Mono", R.font.space_mono_regular),
-        BundledFontSpec("bundled_space_mono_bold", "Space Mono Bold", R.font.space_mono_bold)
+        BundledFontSpec("bundled_space_mono_bold", "Space Mono Bold", R.font.space_mono_bold),
+        BundledFontSpec("bundled_vt323", "VT323", R.font.vt323),
+        BundledFontSpec("bundled_oxanium", "Oxanium", R.font.oxanium),
+        BundledFontSpec("bundled_audiowide", "Audiowide", R.font.audiowide),
+        BundledFontSpec("bundled_silkscreen", "Silkscreen", R.font.silkscreen),
+        BundledFontSpec("bundled_dotgothic16", "DotGothic16", R.font.dotgothic16),
+        BundledFontSpec("bundled_tiny5", "Tiny5", R.font.tiny5),
+        BundledFontSpec("bundled_handjet", "Handjet", R.font.handjet),
+        BundledFontSpec("bundled_sixtyfour", "Sixtyfour", R.font.sixtyfour),
+        BundledFontSpec("bundled_nabla", "Nabla", R.font.nabla),
+        BundledFontSpec("bundled_jacquard12", "Jacquard 12", R.font.jacquard12),
+        BundledFontSpec("bundled_coral_pixels", "Coral Pixels", R.font.coral_pixels),
+        BundledFontSpec("bundled_monoton", "Monoton", R.font.monoton),
+        BundledFontSpec("bundled_blaka", "Blaka", R.font.blaka),
+        BundledFontSpec("bundled_bungee_shade", "Bungee Shade", R.font.bungee_shade),
+        BundledFontSpec("bundled_honk", "Honk", R.font.honk)
     )
 
     internal val remoteFonts = listOf(
