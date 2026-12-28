@@ -26,8 +26,12 @@ $uploadApk = Join-Path $env:TEMP "NothingLyrics-arm64.apk"
 Copy-Item $apk.FullName $uploadApk -Force
 
 Write-Host "Publishing $tag (versionCode $versionCode)..."
-$null = gh release view $tag 2>$null
-if ($LASTEXITCODE -eq 0) {
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$null = gh release view $tag 2>&1
+$releaseExists = ($LASTEXITCODE -eq 0)
+$ErrorActionPreference = $prevEap
+if ($releaseExists) {
     gh release upload $tag $uploadApk --clobber
 } else {
     gh release create $tag $uploadApk --title "Nothing Lyrics $tag" --notes "Local fast release (versionCode $versionCode)." --latest
